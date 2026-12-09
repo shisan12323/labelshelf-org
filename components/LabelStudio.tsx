@@ -533,8 +533,8 @@ export function LabelStudio({
             transition: "all 0.15s ease",
           }}
         >
-          <Sparkles size={15} aria-hidden="true" style={{ color: studioTab === "ai" ? "#14532d" : "currentColor" }} />
-          <span>AI Smart Mode (Paste Recipe + Claims Check)</span>
+          <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "ai" ? "#14532d" : "currentColor" }} />
+          <span style={{ whiteSpace: "nowrap" }}>AI Smart Mode</span>
         </button>
         <button
           type="button"
@@ -551,15 +551,15 @@ export function LabelStudio({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 7,
+            gap: 6,
             background: studioTab === "classic" ? "#ffffff" : "transparent",
             color: studioTab === "classic" ? "#131210" : "#57534e",
             boxShadow: studioTab === "classic" ? "0 1px 3px rgba(19,18,16,0.08)" : "none",
             transition: "all 0.15s ease",
           }}
         >
-          <SlidersHorizontal size={14} aria-hidden="true" style={{ color: studioTab === "classic" ? "#14532d" : "currentColor" }} />
-          <span>Classic Manual Mode (Food / Candle / INCI / Care)</span>
+          <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "classic" ? "#14532d" : "currentColor" }} />
+          <span style={{ whiteSpace: "nowrap" }}>Classic Studio</span>
         </button>
       </div>
 
