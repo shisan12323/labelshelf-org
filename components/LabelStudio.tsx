@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { SlidersHorizontal, Sparkles } from "lucide-react";
 import {
   calculateNutrition,
   EU_14_MAP,
@@ -504,11 +505,10 @@ export function LabelStudio({
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
-          gap: 8,
+          gap: 6,
           padding: 6,
-          background: "#efe8dc",
-          borderRadius: 14,
-          marginBottom: 14,
+          background: "#f5f4f0",
+          borderBottom: "1px solid #e7e5e4",
         }}
       >
         <button
@@ -517,17 +517,24 @@ export function LabelStudio({
           aria-selected={studioTab === "ai"}
           onClick={() => setStudioTab("ai")}
           style={{
-            minHeight: 46,
-            borderRadius: 10,
-            border: "none",
+            minHeight: 42,
+            borderRadius: 9,
+            border: studioTab === "ai" ? "1px solid rgba(19,18,16,0.09)" : "1px solid transparent",
             cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 15,
-            background: studioTab === "ai" ? "#b45309" : "transparent",
-            color: studioTab === "ai" ? "#fff" : "#1f1d1a",
+            fontWeight: 600,
+            fontSize: 13.5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 7,
+            background: studioTab === "ai" ? "#ffffff" : "transparent",
+            color: studioTab === "ai" ? "#131210" : "#57534e",
+            boxShadow: studioTab === "ai" ? "0 1px 3px rgba(19,18,16,0.08)" : "none",
+            transition: "all 0.15s ease",
           }}
         >
-          ✨ AI Smart Mode (Paste Recipe + Claims Check)
+          <Sparkles size={15} aria-hidden="true" style={{ color: studioTab === "ai" ? "#14532d" : "currentColor" }} />
+          <span>AI Smart Mode (Paste Recipe + Claims Check)</span>
         </button>
         <button
           type="button"
@@ -535,17 +542,24 @@ export function LabelStudio({
           aria-selected={studioTab === "classic"}
           onClick={() => setStudioTab("classic")}
           style={{
-            minHeight: 46,
-            borderRadius: 10,
-            border: "none",
+            minHeight: 42,
+            borderRadius: 9,
+            border: studioTab === "classic" ? "1px solid rgba(19,18,16,0.09)" : "1px solid transparent",
             cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 15,
-            background: studioTab === "classic" ? "#1f1d1a" : "transparent",
-            color: studioTab === "classic" ? "#fff" : "#1f1d1a",
+            fontWeight: 600,
+            fontSize: 13.5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 7,
+            background: studioTab === "classic" ? "#ffffff" : "transparent",
+            color: studioTab === "classic" ? "#131210" : "#57534e",
+            boxShadow: studioTab === "classic" ? "0 1px 3px rgba(19,18,16,0.08)" : "none",
+            transition: "all 0.15s ease",
           }}
         >
-          ⚙️ Classic Manual Mode (Food / Candle / INCI / Care)
+          <SlidersHorizontal size={14} aria-hidden="true" style={{ color: studioTab === "classic" ? "#14532d" : "currentColor" }} />
+          <span>Classic Manual Mode (Food / Candle / INCI / Care)</span>
         </button>
       </div>
 
@@ -596,7 +610,8 @@ export function LabelStudio({
                   disabled={aiParsing}
                   onClick={() => void handleAiParseRecipe()}
                 >
-                  {aiParsing ? "Converting Recipe..." : "✨ Parse Recipe & Build Label"}
+                  <Sparkles size={15} aria-hidden="true" />
+                  <span>{aiParsing ? "Converting Recipe..." : "Parse Recipe & Build Label"}</span>
                 </button>
                 <button
                   type="button"

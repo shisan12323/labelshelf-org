@@ -1,8 +1,30 @@
 import type { Metadata } from "next";
+import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { GoogleTranslateDomGuard } from "@/components/GoogleTranslateDomGuard";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+
+const lsDisplay = Fraunces({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-ls-display",
+  display: "swap",
+});
+
+const lsSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-ls-sans",
+  display: "swap",
+});
+
+const lsMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-ls-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://labelshelf.org"),
@@ -29,7 +51,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${lsDisplay.variable} ${lsSans.variable} ${lsMono.variable}`}>
       <body>
         <GoogleTranslateDomGuard />
         <SiteHeader />

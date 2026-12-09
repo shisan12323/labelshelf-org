@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { I18N_DICT, LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from "@/lib/i18n";
 
 interface UserInfo {
@@ -67,27 +68,12 @@ export function SiteHeader({ locale = "en" }: { locale?: Locale }) {
           <details style={{ position: "relative" }}>
             <summary
               className="ls-nav-link"
-              style={{ listStyle: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+              style={{ listStyle: "none" }}
             >
-              <span>Label Standards ▾</span>
+              <span>Label Standards</span>
+              <ChevronDown size={14} aria-hidden="true" />
             </summary>
-            <div
-              style={{
-                position: "absolute",
-                top: "100%",
-                left: 0,
-                marginTop: 8,
-                minWidth: 280,
-                background: "#fffdf9",
-                border: "1px solid #e5dccb",
-                borderRadius: 12,
-                padding: 8,
-                boxShadow: "0 14px 36px rgba(31,29,26,0.14)",
-                zIndex: 60,
-                display: "grid",
-                gap: 2,
-              }}
-            >
+            <div className="ls-dropdown-panel">
               {[
                 ["/labels/fda-nutrition-facts-label-maker", "US FDA 2020 Nutrition Facts Maker"],
                 ["/labels/eu-lmiv-nutrition-table-generator", "EU LMIV 1169/2011 Nutrition Table"],
@@ -101,15 +87,7 @@ export function SiteHeader({ locale = "en" }: { locale?: Locale }) {
                 <Link
                   key={href}
                   href={href}
-                  style={{
-                    display: "block",
-                    padding: "9px 10px",
-                    borderRadius: 8,
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    color: "#1f1d1a",
-                    textDecoration: "none",
-                  }}
+                  className="ls-dropdown-item"
                 >
                   <span>{label}</span>
                 </Link>
@@ -151,7 +129,7 @@ export function SiteHeader({ locale = "en" }: { locale?: Locale }) {
               <span>{dict.creditsUnit}</span>
             </Link>
           ) : (
-            <Link href="/auth" className="ls-btn ls-btn-outline ls-btn-sm">
+            <Link href="/auth" className="ls-btn ls-btn-primary ls-btn-sm">
               {dict.navSignIn}
             </Link>
           )}
