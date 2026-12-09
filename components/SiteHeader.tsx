@@ -47,14 +47,19 @@ export function SiteHeader({ locale = "en" }: { locale?: Locale }) {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { user?: UserInfo | null } | null) => {
-        if (active && data?.user) setUser(data.user);
-      })
-      .catch(() => {});
+    const loadMe = () => {
+      fetch("/api/auth/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { user?: UserInfo | null } | null) => {
+          if (active && data?.user) setUser(data.user);
+        })
+        .catch(() => {});
+    };
+    loadMe();
+    window.addEventListener("ls-auth-updated", loadMe);
     return () => {
       active = false;
+      window.removeEventListener("ls-auth-updated", loadMe);
     };
   }, [pathname]);
 

@@ -25,6 +25,7 @@ export function PricingClient() {
         setNotice({ type: "err", text: data.error || "Could not start checkout." });
         return;
       }
+      window.dispatchEvent(new Event("ls-auth-updated"));
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
         return;
