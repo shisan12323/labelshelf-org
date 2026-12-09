@@ -201,7 +201,79 @@ export function LabelStudio({
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err" | "info"; text: string } | null>(null);
+  const [studioTab, setStudioTab] = useState<"ai" | "classic">("ai");
+  const [aiRecipeText, setAiRecipeText] = useState("");
+  const [aiParsing, setAiParsing] = useState(false);
+  const [aiConversions, setAiConversions] = useState<Array<{ label: string; conversionNote: string }>>([]);
+  const [aiClaims, setAiClaims] = useState<Array<{ claim: string; allowed: boolean; reason: string }>>([]);
+  const [aiParseSource, setAiParseSource] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const AI_RECIPE_SAMPLES = [
+    {
+      label: "Artisan Brioche Rolls",
+      text: "500g bread flour, 80g unsalted butter, 2 large eggs, 260ml whole milk, 45g cane sugar, 8g sea salt, 60g walnuts — makes 8 rolls",
+    },
+    {
+      label: "German Oat Walnut Granola",
+      text: "220g rolled oats, 60g maple syrup, 50g walnuts, 30g raw almonds, 2 tbsp coconut oil, 1 tsp cinnamon, 4g sea salt — makes 6 servings",
+    },
+    {
+      label: "Japan Honey Matcha Financier",
+      text: "120g almond flour, 100g unsalted butter, 3 large eggs, 70g honey, 15g matcha powder, 2g sea salt — makes 8 servings",
+    },
+  ];
+
+  const handleAiParseRecipe = async (overrideText?: string) => {
+    const raw = (overrideText ?? aiRecipeText).trim();
+    if (!raw) {
+      setStatusMsg({ type: "err", text: "Paste a natural-language recipe with quantities first." });
+      return;
+    }
+    setAiParsing(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/ai/parse-recipe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipeText: raw, region: jurisdiction.toUpperCase(), servings: servingsPerContainer }),
+      });
+      const data = (await res.json()) as {
+        productName?: string;
+        servings?: number;
+        servingSizeG?: number;
+        totalGrams?: number;
+        items?: Array<{ ingredientId: string; label: string; grams: number; conversionNote: string }>;
+        claims?: Array<{ claim: string; allowed: boolean; reason: string }>;
+        source?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.items) {
+        setStatusMsg({ type: "err", text: data.error || "Unable to parse recipe." });
+        return;
+      }
+      setCategory("food");
+      setItems(data.items.map((it) => ({ ingredientId: it.ingredientId, grams: it.grams })));
+      if (data.productName) setProductName(data.productName);
+      if (data.servings) setServingsPerContainer(data.servings);
+      if (data.servingSizeG) {
+        setServingSizeG(data.servingSizeG);
+        setServingSizeLabel(`1 serving (${data.servingSizeG}g)`);
+      }
+      if (data.totalGrams) setNetWeightText(`NET WT ${data.totalGrams}g`);
+      setAiConversions(data.items.map((it) => ({ label: it.label, conversionNote: it.conversionNote })));
+      setAiClaims(Array.isArray(data.claims) ? data.claims : []);
+      setAiParseSource(data.source || "ai");
+      setStatusMsg({
+        type: "ok",
+        text: `Converted ${data.items.length} ingredients into your live nutrition label & checked legal claim thresholds!`,
+      });
+    } catch {
+      setStatusMsg({ type: "err", text: "Network error while parsing recipe." });
+    } finally {
+      setAiParsing(false);
+    }
+  };
 
   const searchResults: NutritionIngredient[] = useMemo(
     () => searchIngredients(searchQuery, 12),
@@ -425,6 +497,154 @@ export function LabelStudio({
 
   return (
     <section id="studio" className="ls-studio-shell" aria-label="Compliance Label Studio">
+      {/* Dual-Mode Tab Bar: AI Smart Mode vs Classic Manual Mode */}
+      <div
+        role="tablist"
+        aria-label="Studio Input Mode"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 8,
+          padding: 6,
+          background: "#efe8dc",
+          borderRadius: 14,
+          marginBottom: 14,
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studioTab === "ai"}
+          onClick={() => setStudioTab("ai")}
+          style={{
+            minHeight: 46,
+            borderRadius: 10,
+            border: "none",
+            cursor: "pointer",
+            fontWeight: 700,
+            fontSize: 15,
+            background: studioTab === "ai" ? "#b45309" : "transparent",
+            color: studioTab === "ai" ? "#fff" : "#1f1d1a",
+          }}
+        >
+          ✨ AI Smart Mode (Paste Recipe + Claims Check)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studioTab === "classic"}
+          onClick={() => setStudioTab("classic")}
+          style={{
+            minHeight: 46,
+            borderRadius: 10,
+            border: "none",
+            cursor: "pointer",
+            fontWeight: 700,
+            fontSize: 15,
+            background: studioTab === "classic" ? "#1f1d1a" : "transparent",
+            color: studioTab === "classic" ? "#fff" : "#1f1d1a",
+          }}
+        >
+          ⚙️ Classic Manual Mode (Food / Candle / INCI / Care)
+        </button>
+      </div>
+
+      {studioTab === "ai" && (
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e5dccb",
+            borderRadius: 14,
+            padding: 18,
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
+            <div>
+              <label htmlFor="ls-ai-recipe" className="ls-label">
+                1. Paste Your Recipe in Plain Language (Auto-Converts Cups, Eggs, mL → Grams)
+              </label>
+              <textarea
+                id="ls-ai-recipe"
+                rows={4}
+                className="ls-textarea"
+                style={{ fontSize: 16 }}
+                value={aiRecipeText}
+                onChange={(e) => setAiRecipeText(e.target.value)}
+                placeholder="e.g. 500g bread flour, 80g unsalted butter, 2 large eggs, 260ml whole milk, 8g sea salt, 60g walnuts — makes 8 rolls"
+              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {AI_RECIPE_SAMPLES.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    className="ls-tab"
+                    style={{ fontSize: 12, minHeight: 36 }}
+                    onClick={() => {
+                      setAiRecipeText(s.text);
+                      void handleAiParseRecipe(s.text);
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-primary"
+                  disabled={aiParsing}
+                  onClick={() => void handleAiParseRecipe()}
+                >
+                  {aiParsing ? "Converting Recipe..." : "✨ Parse Recipe & Build Label"}
+                </button>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-outline"
+                  onClick={() => setStudioTab("classic")}
+                >
+                  Fine-Tune in Classic Mode →
+                </button>
+              </div>
+            </div>
+
+            <div style={{ background: "#fbf9f5", border: "1px solid #e5dccb", borderRadius: 12, padding: 14 }}>
+              <strong style={{ display: "block", fontSize: 14, marginBottom: 8 }}>
+                2. Unit Conversions &amp; Legal Claims Compliance {aiParseSource ? `(${aiParseSource === "ai" ? "Live AI" : "Smart Engine"})` : ""}
+              </strong>
+              {aiConversions.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 13, color: "var(--ls-ink-muted)" }}>
+                  Paste any kitchen recipe above. LabelShelf converts household units into exact grams, matches official USDA / German BLS 4.0 / Japan MEXT records, bolds mandatory allergens, and checks FDA / EU LMIV claim thresholds.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 10 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {aiConversions.map((c, idx) => (
+                      <span key={idx} style={{ fontSize: 12, background: "#fff", border: "1px solid #e5dccb", borderRadius: 8, padding: "4px 8px" }}>
+                        <strong>{c.label}</strong>: {c.conversionNote}
+                      </span>
+                    ))}
+                  </div>
+                  {aiClaims.length > 0 && (
+                    <div style={{ display: "grid", gap: 6 }}>
+                      {aiClaims.map((cl, idx) => (
+                        <div key={idx} style={{ fontSize: 12, padding: "6px 8px", borderRadius: 8, background: cl.allowed ? "#f0fdf4" : "#fef2f2", border: `1px solid ${cl.allowed ? "#bbf7d0" : "#fecaca"}` }}>
+                          <strong style={{ color: cl.allowed ? "#15803d" : "#b91c1c" }}>
+                            {cl.allowed ? "✓ Permitted: " : "✕ Restricted: "}
+                            {cl.claim}
+                          </strong>
+                          <div style={{ color: "#374151", marginTop: 2 }}>{cl.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="ls-studio-topbar">
         <div className="ls-mode-tabs" role="tablist" aria-label="Label Category">
           {(
