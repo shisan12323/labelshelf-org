@@ -7,6 +7,7 @@ const LAST_MOD = new Date("2026-12-09T00:00:00.000Z");
 export default function sitemap(): MetadataRoute.Sitemap {
   const coreRoutes: MetadataRoute.Sitemap = [
     { url: `${BASE}/`, lastModified: LAST_MOD, changeFrequency: "weekly", priority: 1.0 },
+    { url: `${BASE}/labels`, lastModified: LAST_MOD, changeFrequency: "weekly", priority: 0.95 },
     { url: `${BASE}/de`, lastModified: LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE}/fr`, lastModified: LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE}/ja`, lastModified: LAST_MOD, changeFrequency: "weekly", priority: 0.9 },
