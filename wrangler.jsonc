@@ -30,7 +30,9 @@
     "ANYWAY_ORG_ID": "ORG26ZTHH6U5EANHW",
     "ANYWAY_MERCHANT_API_BASE_URL": "https://merchant-api-prod.anyway.sh",
     "ANYWAY_WEBHOOK_SIGNING_KEY_URL": "https://api.anyway.sh/v1/webhooks/signing-key",
-    "ANYWAY_PRODUCT_MAP": "{\"maker\":{\"productId\":\"PRD26FBVTDO1X2U8G\",\"pricingId\":\"PRC260I8TE3R910YR\"},\"kitchen\":{\"productId\":\"PRD26KYQ9AEQ8FC1J\",\"pricingId\":\"PRC26L52A7KUCO3VA\"},\"brand\":{\"productId\":\"PRD2624X0S2EUUAAI\",\"pricingId\":\"PRC26A00FGR69VQPB\"}}"
+    "ANYWAY_PRODUCT_MAP": "{\"maker\":{\"productId\":\"PRD26FBVTDO1X2U8G\",\"pricingId\":\"PRC260I8TE3R910YR\"},\"kitchen\":{\"productId\":\"PRD26KYQ9AEQ8FC1J\",\"pricingId\":\"PRC26L52A7KUCO3VA\"},\"brand\":{\"productId\":\"PRD2624X0S2EUUAAI\",\"pricingId\":\"PRC26A00FGR69VQPB\"}}",
+    "SUPABASE_URL": "https://wlqbwgthfvupuhzbvhrl.supabase.co",
+    "SUPABASE_SCHEMA": "labelshelf"
   },
   "observability": {
     "enabled": true
