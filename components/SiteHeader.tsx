@@ -62,19 +62,68 @@ export function SiteHeader({ locale = "en" }: { locale?: Locale }) {
 
         <nav className="ls-nav" aria-label="Primary Navigation">
           <Link href="/#studio" className="ls-nav-link">
-            {dict.navStudio}
+            <span>{dict.navStudio}</span>
           </Link>
-          <Link href="/#presets" className="ls-nav-link">
-            {dict.navPresets}
-          </Link>
+          <details style={{ position: "relative" }}>
+            <summary
+              className="ls-nav-link"
+              style={{ listStyle: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
+              <span>Label Standards ▾</span>
+            </summary>
+            <div
+              style={{
+                position: "absolute",
+                top: "100%",
+                left: 0,
+                marginTop: 8,
+                minWidth: 280,
+                background: "#fffdf9",
+                border: "1px solid #e5dccb",
+                borderRadius: 12,
+                padding: 8,
+                boxShadow: "0 14px 36px rgba(31,29,26,0.14)",
+                zIndex: 60,
+                display: "grid",
+                gap: 2,
+              }}
+            >
+              {[
+                ["/labels/fda-nutrition-facts-label-maker", "US FDA 2020 Nutrition Facts Maker"],
+                ["/labels/eu-lmiv-nutrition-table-generator", "EU LMIV 1169/2011 Nutrition Table"],
+                ["/labels/german-naehrwerttabelle-bls-rechner", "German Nährwerttabelle (BLS 4.0)"],
+                ["/labels/japan-shokuhin-hyoji-label-maker", "Japan Food Labeling Act (食品表示法)"],
+                ["/labels/candle-warning-label-astm-maker", "Candle Warning Label (ASTM F2417)"],
+                ["/labels/eu-clp-candle-hazard-label", "EU CLP Candle Hazard Label"],
+                ["/labels/cosmetics-inci-label-generator", "Cosmetics & Soap INCI Generator"],
+                ["/labels/garment-care-wash-label-iso", "Garment Care Wash Label (ISO 3758)"],
+              ].map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  style={{
+                    display: "block",
+                    padding: "9px 10px",
+                    borderRadius: 8,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    color: "#1f1d1a",
+                    textDecoration: "none",
+                  }}
+                >
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          </details>
           <Link href="/pricing" className="ls-nav-link">
-            {dict.navPricing}
+            <span>{dict.navPricing}</span>
           </Link>
           <Link href="/library" className="ls-nav-link">
-            {dict.navLibrary}
+            <span>{dict.navLibrary}</span>
           </Link>
           <Link href="/about" className="ls-nav-link">
-            {dict.navAbout}
+            <span>{dict.navAbout}</span>
           </Link>
         </nav>
 
