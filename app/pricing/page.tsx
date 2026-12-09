@@ -40,7 +40,7 @@ export default function PricingPage() {
               height={630}
             />
             <figcaption className="ls-og-caption">
-              Pay once per batch season — every new account also starts with 10 free welcome credits.
+              Pay once per batch season — every new account also starts with 2 free trial credits.
             </figcaption>
           </figure>
           <div className="ls-card">

@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { getD1, getRuntimeEnvVar } from "./d1";
+import { evaluateFreeTrialGrant, FREE_TRIAL_CREDITS, recordTrialSignalAndSealDevice } from "./anti-abuse";
 
 export const SESSION_COOKIE_NAME = "ls_session";
-export const WELCOME_CREDITS = 10;
+export const WELCOME_CREDITS = FREE_TRIAL_CREDITS;
 
 export interface SessionUser {
   id: string;
@@ -237,7 +238,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
 
   // Stateless cross-isolate fallback when Cloudflare D1 is not bound yet
   let u = memUsers.get(verified.uid);
-  const tokenCredits = typeof verified.cr === "number" ? verified.cr : WELCOME_CREDITS;
+  const tokenCredits = typeof verified.cr === "number" ? verified.cr : 0;
   if (!u) {
     const fallbackEmail = verified.em || `${verified.uid}@guest.labelshelf.org`;
     u = {
@@ -278,7 +279,8 @@ export async function registerUser(
   email: string,
   password: string,
   displayName?: string,
-  isGuest = false
+  isGuest = false,
+  request?: Request
 ): Promise<{ user?: SessionUser; error?: string }> {
   const normEmail = email.trim().toLowerCase();
   if (!normEmail || !normEmail.includes("@")) {
@@ -291,6 +293,8 @@ export async function registerUser(
   const userId = randomId("usr");
   const pwHash = await hashPassword(password);
   const name = (displayName || normEmail.split("@")[0]).trim().slice(0, 60);
+  const decision = await evaluateFreeTrialGrant({ request, email: normEmail });
+  const initialCredits = decision.grantCredits;
   const db = await getD1();
 
   if (db) {
@@ -305,12 +309,14 @@ export async function registerUser(
       .prepare(
         "INSERT INTO users (id, email, password_hash, display_name, is_guest, credits) VALUES (?, ?, ?, ?, ?, ?)"
       )
-      .bind(userId, normEmail, pwHash, name, isGuest ? 1 : 0, WELCOME_CREDITS)
+      .bind(userId, normEmail, pwHash, name, isGuest ? 1 : 0, initialCredits)
       .run();
-    await db
-      .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason) VALUES (?, ?, ?, ?)")
-      .bind(randomId("led"), userId, WELCOME_CREDITS, "welcome_bonus")
-      .run();
+    if (initialCredits > 0) {
+      await db
+        .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason) VALUES (?, ?, ?, ?)")
+        .bind(randomId("led"), userId, initialCredits, "welcome_bonus")
+        .run();
+    }
   } else {
     if (memUsersByEmail.has(normEmail)) {
       return { error: "An account with this email already exists." };
@@ -321,24 +327,28 @@ export async function registerUser(
       passwordHash: pwHash,
       displayName: name,
       isGuest,
-      credits: WELCOME_CREDITS,
+      credits: initialCredits,
       createdAt: new Date().toISOString(),
     });
     memUsersByEmail.set(normEmail, userId);
-    memLedger.push({
-      id: randomId("led"),
-      userId,
-      delta: WELCOME_CREDITS,
-      reason: "welcome_bonus",
-      createdAt: new Date().toISOString(),
-    });
+    if (initialCredits > 0) {
+      memLedger.push({
+        id: randomId("led"),
+        userId,
+        delta: initialCredits,
+        reason: "welcome_bonus",
+        createdAt: new Date().toISOString(),
+      });
+    }
   }
+
+  await recordTrialSignalAndSealDevice(userId, decision);
 
   await setSessionCookie(userId, {
     email: normEmail,
     displayName: name,
     isGuest,
-    credits: WELCOME_CREDITS,
+    credits: initialCredits,
   });
   return {
     user: {
@@ -346,7 +356,7 @@ export async function registerUser(
       email: normEmail,
       displayName: name,
       isGuest,
-      credits: WELCOME_CREDITS,
+      credits: initialCredits,
     },
   };
 }
@@ -413,11 +423,11 @@ export async function loginUser(
   };
 }
 
-export async function createGuestAccount(): Promise<SessionUser> {
+export async function createGuestAccount(request?: Request): Promise<SessionUser> {
   const suffix = randomId("g").slice(2, 10);
   const guestEmail = `guest-${suffix}@guest.labelshelf.org`;
   const randomPw = randomId("pw") + randomId("pw");
-  const result = await registerUser(guestEmail, randomPw, `Maker ${suffix.slice(0, 4).toUpperCase()}`, true);
+  const result = await registerUser(guestEmail, randomPw, `Maker ${suffix.slice(0, 4).toUpperCase()}`, true, request);
   if (!result.user) {
     throw new Error(result.error || "Failed to create guest session");
   }
@@ -432,24 +442,42 @@ export async function adjustUserCredits(
 ): Promise<{ ok: boolean; credits: number; error?: string }> {
   const db = await getD1();
   if (db) {
+    if (delta < 0) {
+      const cost = Math.abs(delta);
+      const upd = await db
+        .prepare("UPDATE users SET credits = credits - ?, updated_at = datetime('now') WHERE id = ? AND credits >= ?")
+        .bind(cost, userId, cost)
+        .run();
+      const changed = Number((upd as { meta?: { changes?: number } })?.meta?.changes ?? 0);
+      const row = await db
+        .prepare("SELECT credits FROM users WHERE id = ?")
+        .bind(userId)
+        .first<{ credits: number }>();
+      if (!row) return { ok: false, credits: 0, error: "User not found" };
+      if (changed === 0) {
+        return { ok: false, credits: Number(row.credits), error: "Insufficient credits" };
+      }
+      await db
+        .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason, reference_id) VALUES (?, ?, ?, ?, ?)")
+        .bind(randomId("led"), userId, delta, reason, referenceId)
+        .run();
+      return { ok: true, credits: Number(row.credits) };
+    }
+
+    await db
+      .prepare("UPDATE users SET credits = credits + ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(delta, userId)
+      .run();
     const row = await db
       .prepare("SELECT credits FROM users WHERE id = ?")
       .bind(userId)
       .first<{ credits: number }>();
     if (!row) return { ok: false, credits: 0, error: "User not found" };
-    const nextCredits = Number(row.credits) + delta;
-    if (nextCredits < 0) {
-      return { ok: false, credits: Number(row.credits), error: "Insufficient credits" };
-    }
-    await db
-      .prepare("UPDATE users SET credits = ?, updated_at = datetime('now') WHERE id = ?")
-      .bind(nextCredits, userId)
-      .run();
     await db
       .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason, reference_id) VALUES (?, ?, ?, ?, ?)")
       .bind(randomId("led"), userId, delta, reason, referenceId)
       .run();
-    return { ok: true, credits: nextCredits };
+    return { ok: true, credits: Number(row.credits) };
   }
 
   const u = memUsers.get(userId);

@@ -3,7 +3,7 @@ import { AuthClient } from "@/components/AuthClient";
 
 export const metadata: Metadata = {
   title: "Sign In or Start Guest Session",
-  description: "Sign in to LabelShelf or launch an Instant Guest session with 10 free welcome export credits.",
+  description: "Sign in to LabelShelf or launch an Instant Guest session with 2 free trial export credits.",
   robots: { index: false, follow: false },
 };
 

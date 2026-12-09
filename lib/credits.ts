@@ -104,10 +104,14 @@ export async function fulfillOrderByWebhook(params: {
     if (existing.status === "paid") {
       return { fulfilled: false, alreadyDone: true };
     }
-    await db
+    const upd = await db
       .prepare("UPDATE orders SET status = 'paid', provider_session_id = COALESCE(?, provider_session_id), updated_at = datetime('now') WHERE id = ? AND status != 'paid'")
       .bind(params.providerSessionId || null, existing.id)
       .run();
+    const changed = Number((upd as { meta?: { changes?: number } })?.meta?.changes ?? 0);
+    if (changed === 0) {
+      return { fulfilled: false, alreadyDone: true };
+    }
     await adjustUserCredits(existing.user_id, existing.credits, "credit_pack_purchase", existing.id);
     return { fulfilled: true };
   }

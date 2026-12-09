@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { NUTRITION_DATABASE, type NutritionIngredient } from "@/lib/nutrition-db";
+import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
 
 interface ParsedRecipeItem {
   ingredientId: string;
@@ -195,6 +196,15 @@ function evaluateClaims(items: ParsedRecipeItem[]): ClaimCheck[] {
 
 export async function POST(request: Request) {
   try {
+    const burst = await checkApiRateLimit(request, { scope: "ai_recipe_min", limit: 6, windowSec: 60 });
+    if (!burst.allowed) {
+      return rateLimitErrorResponse(burst, "Too many AI recipe parser requests. Please wait a moment and try again.");
+    }
+    const daily = await checkApiRateLimit(request, { scope: "ai_recipe_day", limit: 20, windowSec: 86400 });
+    if (!daily.allowed) {
+      return rateLimitErrorResponse(daily, "Daily AI recipe limit reached. Classic Formula Editor remains unlimited.");
+    }
+
     const body = (await request.json().catch(() => ({}))) as {
       recipeText?: string;
       region?: string;

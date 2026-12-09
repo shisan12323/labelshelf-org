@@ -113,3 +113,59 @@ INSERT OR REPLACE INTO food_ingredients (id,name,name_de,name_ja,category,source
 ('soy-sauce','Naturally Brewed Soy Sauce','Sojasauce','こいくちしょうゆ','proteins','MEXT','17007',71,297,0,0,0,0,10.1,1.7,0,0.8,7.7,5700,14.25,'["soybeans","wheat","gluten"]'),
 ('sea-salt','Fine Sea Salt','Meersalz','食塩','spices','USDA FDC','173468',0,0,0,0,0,0,0,0,0,0,0,38758,96.9,'[]'),
 ('matcha-powder','Ceremonial Uji Matcha Powder','Matcha Grünteepulver','宇治抹茶','beverages','MEXT','16036',324,1356,5.3,0.9,0,0,38.5,0,0,38.5,29.6,6,0.02,'[]');
+
+-- Additional performance, multilingual search & reconciliation indexes
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
+CREATE INDEX IF NOT EXISTS idx_users_guest_created ON users(is_guest, created_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_food_ingredients_category ON food_ingredients(category);
+CREATE INDEX IF NOT EXISTS idx_food_ingredients_name_de ON food_ingredients(name_de);
+CREATE INDEX IF NOT EXISTS idx_food_ingredients_name_ja ON food_ingredients(name_ja);
+
+-- Anti-abuse signals, event audit log, and distributed API rate-limit buckets
+CREATE TABLE IF NOT EXISTS user_signals (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  ip_hash TEXT,
+  device_hash TEXT,
+  trial_device_id TEXT,
+  normalized_email TEXT,
+  country TEXT,
+  risk_score INTEGER NOT NULL DEFAULT 0,
+  risk_level TEXT NOT NULL DEFAULT 'low',
+  bonus_granted INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_signals_user_id ON user_signals(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_signals_ip_created ON user_signals(ip_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_user_signals_device ON user_signals(device_hash);
+CREATE INDEX IF NOT EXISTS idx_user_signals_trial_dev ON user_signals(trial_device_id);
+CREATE INDEX IF NOT EXISTS idx_user_signals_norm_email ON user_signals(normalized_email);
+
+CREATE TABLE IF NOT EXISTS abuse_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  ip_hash TEXT,
+  device_hash TEXT,
+  event_type TEXT NOT NULL,
+  risk_score INTEGER NOT NULL DEFAULT 0,
+  reasons_json TEXT NOT NULL DEFAULT '[]',
+  action TEXT NOT NULL DEFAULT 'monitor',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_abuse_events_created ON abuse_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_abuse_events_ip_type ON abuse_events(ip_hash, event_type, created_at);
+
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON api_rate_limits(window_start);

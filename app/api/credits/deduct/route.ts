@@ -6,7 +6,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { reason?: string; referenceId?: string; cost?: number };
     let user = await getCurrentUser();
     if (!user) {
-      user = await createGuestAccount();
+      user = await createGuestAccount(request);
     }
     const cost = Math.max(1, Math.min(10, Math.round(body.cost || 1)));
     const res = await adjustUserCredits(
