@@ -567,69 +567,69 @@ export function LabelStudio({
         <div
           style={{
             background: "#fff",
-            border: "1px solid #e5dccb",
-            borderRadius: 14,
-            padding: 18,
-            marginBottom: 16,
+            borderBottom: "1px solid #e7e5e4",
+            padding: "18px 20px",
           }}
         >
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
             <div>
               <label htmlFor="ls-ai-recipe" className="ls-label">
-                1. Paste Your Recipe in Plain Language (Auto-Converts Cups, Eggs, mL → Grams)
+                Paste recipe or ingredients
               </label>
               <textarea
                 id="ls-ai-recipe"
                 rows={4}
                 className="ls-textarea"
-                style={{ fontSize: 16 }}
+                style={{ fontSize: 15 }}
                 value={aiRecipeText}
                 onChange={(e) => setAiRecipeText(e.target.value)}
-                placeholder="e.g. 500g bread flour, 80g unsalted butter, 2 large eggs, 260ml whole milk, 8g sea salt, 60g walnuts — makes 8 rolls"
+                placeholder="e.g. 500g flour, 80g butter, 2 eggs, 260ml milk, 8g salt, 60g walnuts — 8 servings"
               />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
                 {AI_RECIPE_SAMPLES.map((s) => (
                   <button
                     key={s.label}
                     type="button"
-                    className="ls-tab"
-                    style={{ fontSize: 12, minHeight: 36 }}
                     onClick={() => {
                       setAiRecipeText(s.text);
                       void handleAiParseRecipe(s.text);
+                    }}
+                    style={{
+                      padding: "6px 11px",
+                      borderRadius: 999,
+                      border: "1px solid #e7e5e4",
+                      background: "#faf9f7",
+                      color: "#44403c",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
                     }}
                   >
                     {s.label}
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                 <button
                   type="button"
                   className="ls-btn ls-btn-primary"
+                  style={{ width: "100%" }}
                   disabled={aiParsing}
                   onClick={() => void handleAiParseRecipe()}
                 >
                   <Sparkles size={15} aria-hidden="true" />
-                  <span>{aiParsing ? "Converting Recipe..." : "Parse Recipe & Build Label"}</span>
-                </button>
-                <button
-                  type="button"
-                  className="ls-btn ls-btn-outline"
-                  onClick={() => setStudioTab("classic")}
-                >
-                  Fine-Tune in Classic Mode →
+                  <span>{aiParsing ? "Converting..." : "Build Nutrition Label"}</span>
                 </button>
               </div>
             </div>
 
-            <div style={{ background: "#fbf9f5", border: "1px solid #e5dccb", borderRadius: 12, padding: 14 }}>
+            <div style={{ background: "#faf9f7", border: "1px solid #e7e5e4", borderRadius: 12, padding: 16 }}>
               <strong style={{ display: "block", fontSize: 14, marginBottom: 8 }}>
-                2. Unit Conversions &amp; Legal Claims Compliance {aiParseSource ? `(${aiParseSource === "ai" ? "Live AI" : "Smart Engine"})` : ""}
+                Unit Conversion &amp; Claims Check {aiParseSource ? `(${aiParseSource === "ai" ? "AI" : "Local"})` : ""}
               </strong>
               {aiConversions.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 13, color: "var(--ls-ink-muted)" }}>
-                  Paste any kitchen recipe above. LabelShelf converts household units into exact grams, matches official USDA / German BLS 4.0 / Japan MEXT records, bolds mandatory allergens, and checks FDA / EU LMIV claim thresholds.
+                <p style={{ margin: 0, fontSize: 13.5, color: "var(--ls-ink-muted)", lineHeight: 1.55 }}>
+                  Converts cups/eggs/mL to grams, bolds US/EU/JP allergens, and checks FDA/LMIV claims.
                 </p>
               ) : (
                 <div style={{ display: "grid", gap: 10 }}>

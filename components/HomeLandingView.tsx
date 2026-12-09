@@ -42,28 +42,11 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
 
       <div className="ls-hero-band">
         <div className="ls-container">
-          <section className="ls-hero">
-            <span className="ls-badge">{dict.heroBadge}</span>
-            <h1 className="ls-h1">{dict.heroH1}</h1>
-            <p className="ls-subtitle">{dict.heroSubtitle}</p>
-            <div className="ls-spec-strip" aria-label="Regulatory Packaging Standards">
-              <div className="ls-spec-item">
-                <span className="ls-spec-k">Official Databases</span>
-                <span className="ls-spec-v">USDA · German BLS 4.0 · Japan MEXT</span>
-              </div>
-              <div className="ls-spec-item">
-                <span className="ls-spec-k">Allergen Engine</span>
-                <span className="ls-spec-v">Auto-Bold 14 EU, 9 US &amp; 28 JP Items</span>
-              </div>
-              <div className="ls-spec-item">
-                <span className="ls-spec-k">Print Imposition</span>
-                <span className="ls-spec-v">300 DPI Avery US/EU &amp; A-One Sheets</span>
-              </div>
-              <div className="ls-spec-item">
-                <span className="ls-spec-k">Product Lines</span>
-                <span className="ls-spec-v">Food · Candle CLP · Cosmetics · Apparel</span>
-              </div>
-            </div>
+          <section className="ls-hero" style={{ textAlign: "center" }}>
+            <h1 className="ls-h1" style={{ margin: "0 auto 10px" }}>Compliance Nutrition &amp; Product Labels</h1>
+            <p className="ls-subtitle" style={{ margin: "0 auto" }}>
+              Auto-calculate FDA, EU LMIV, and Japan nutrition facts, bold allergens, and export 300 DPI print sheets.
+            </p>
           </section>
 
           <LabelStudio
@@ -118,8 +101,7 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
           {LABEL_PRESETS.map((preset) => (
             <Link key={preset.slug} href={`/labels/${preset.slug}`} className="ls-card ls-card-link">
               <span className="ls-badge" style={{ alignSelf: "flex-start" }}>{preset.badgeText}</span>
-              <strong style={{ fontSize: 16, lineHeight: 1.3 }}>{preset.h1}</strong>
-              <span style={{ fontSize: 13.5, color: "var(--ls-ink-muted)" }}>{preset.subtitle}</span>
+              <strong style={{ fontSize: 15.5, lineHeight: 1.3 }}>{preset.h1}</strong>
             </Link>
           ))}
         </div>
