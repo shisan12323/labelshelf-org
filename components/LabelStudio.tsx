@@ -1,0 +1,1522 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import {
+  calculateNutrition,
+  EU_14_MAP,
+  NUTRITION_DATABASE,
+  searchIngredients,
+  type AllergenCode,
+  type NutritionIngredient,
+  type RecipeItem,
+} from "@/lib/nutrition-db";
+import type { LabelCategory, LabelJurisdiction, LabelPresetConfig } from "@/lib/label-presets";
+import { buildImposedLabelPdf, SHEET_TEMPLATES, type SheetTemplateId } from "@/lib/pdf-sheet";
+
+interface LabelStudioProps {
+  initialCategory?: LabelCategory;
+  initialJurisdiction?: LabelJurisdiction;
+  initialSheetTemplate?: SheetTemplateId;
+  initialConfig?: LabelPresetConfig;
+}
+
+const DEFAULT_CONFIG: LabelPresetConfig = {
+  productName: "Maple Walnut Oat Granola",
+  brandLine: "Hearth & Pantry Kitchen",
+  netWeightText: "NET WT 12 OZ (340g)",
+  batchCode: "LOT 26-0412",
+  servingSizeG: 55,
+  servingSizeLabel: "1/2 cup (55g)",
+  servingsPerContainer: 6,
+  items: [
+    { ingredientId: "rolled-oats", grams: 180 },
+    { ingredientId: "maple-syrup", grams: 55 },
+    { ingredientId: "walnuts", grams: 45 },
+    { ingredientId: "coconut-oil", grams: 25 },
+    { ingredientId: "raw-almonds", grams: 25 },
+    { ingredientId: "cinnamon-ceylon", grams: 6 },
+    { ingredientId: "sea-salt", grams: 4 },
+  ],
+  candleWaxType: "100% Natural Soy Wax · Cotton Wick",
+  candleBurnHours: "45–50 Hour Burn Time",
+  clpUfiCode: "4K9P-802M-700A-V19X",
+  clpSignalWord: "WARNING",
+  clpHazards: ["irritant", "environment"],
+  clpStatements: [
+    "Burn within sight. Keep away from flammable objects.",
+    "Keep away from children and pets.",
+    "Trim wick to 1/4 inch (6mm) before every lighting.",
+    "Do not burn for more than 4 hours at a time.",
+  ],
+  paoMonths: 12,
+  cosmeticDirections: "Apply to clean skin as needed. External use only.",
+  inciList: [
+    "Sodium Olivate (Saponified Olive Oil)",
+    "Sodium Cocoate (Saponified Coconut Oil)",
+    "Aqua (Water)",
+    "Butyrospermum Parkii (Shea) Butter",
+    "Glycerin",
+    "Lavandula Angustifolia Oil",
+    "Linalool*",
+  ],
+  fiberComposition: "70% Organic Linen, 30% Combed Cotton",
+  washTemp: "30",
+  bleachRule: "no_bleach",
+  tumbleDryRule: "no_tumble",
+  ironRule: "medium",
+  dryCleanRule: "any",
+  countryOfOrigin: "Made in Portugal",
+};
+
+function wrapLines(text: string, maxChars: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const w of words) {
+    if ((current + " " + w).trim().length <= maxChars) {
+      current = (current + " " + w).trim();
+    } else {
+      if (current) lines.push(current);
+      current = w;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [""];
+}
+
+async function svgElementToPngBytes(svgEl: SVGSVGElement, scale = 3): Promise<Uint8Array> {
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  const width = Number(clone.getAttribute("width")) || 420;
+  const height = Number(clone.getAttribute("height")) || 560;
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  const svgStr = new XMLSerializer().serializeToString(clone);
+  const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("SVG rasterization failed"));
+      img.src = url;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas context unavailable");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const pngBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png")
+    );
+    if (!pngBlob) throw new Error("PNG export failed");
+    const arr = await pngBlob.arrayBuffer();
+    return new Uint8Array(arr);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function downloadBytes(bytes: Uint8Array, filename: string, mime: string) {
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function LabelStudio({
+  initialCategory = "food",
+  initialJurisdiction = "fda",
+  initialSheetTemplate = "avery-5163",
+  initialConfig,
+}: LabelStudioProps) {
+  const merged = { ...DEFAULT_CONFIG, ...initialConfig };
+  const [category, setCategory] = useState<LabelCategory>(initialCategory);
+  const [jurisdiction, setJurisdiction] = useState<LabelJurisdiction>(initialJurisdiction);
+  const [sheetTemplate, setSheetTemplate] = useState<SheetTemplateId>(initialSheetTemplate);
+  const [showCutGuides, setShowCutGuides] = useState(false);
+
+  // Common metadata
+  const [productName, setProductName] = useState(merged.productName);
+  const [brandLine, setBrandLine] = useState(merged.brandLine);
+  const [netWeightText, setNetWeightText] = useState(merged.netWeightText);
+  const [batchCode, setBatchCode] = useState(merged.batchCode);
+
+  // Food state
+  const [servingSizeG, setServingSizeG] = useState(merged.servingSizeG);
+  const [servingSizeLabel, setServingSizeLabel] = useState(merged.servingSizeLabel);
+  const [servingsPerContainer, setServingsPerContainer] = useState(merged.servingsPerContainer);
+  const [items, setItems] = useState<RecipeItem[]>(
+    merged.items.length > 0 ? merged.items : DEFAULT_CONFIG.items
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [customIngName, setCustomIngName] = useState("");
+  const [customIngGrams, setCustomIngGrams] = useState(25);
+  const [customIngKcal, setCustomIngKcal] = useState(220);
+
+  // Candle state
+  const [candleWaxType, setCandleWaxType] = useState(merged.candleWaxType || DEFAULT_CONFIG.candleWaxType!);
+  const [candleBurnHours, setCandleBurnHours] = useState(merged.candleBurnHours || DEFAULT_CONFIG.candleBurnHours!);
+  const [clpUfiCode, setClpUfiCode] = useState(merged.clpUfiCode || DEFAULT_CONFIG.clpUfiCode!);
+  const [clpSignalWord, setClpSignalWord] = useState<"WARNING" | "DANGER">(merged.clpSignalWord || "WARNING");
+  const [clpHazards, setClpHazards] = useState<("flammable" | "irritant" | "environment")[]>(
+    merged.clpHazards || ["irritant", "environment"]
+  );
+  const [clpStatementsText, setClpStatementsText] = useState(
+    (merged.clpStatements || DEFAULT_CONFIG.clpStatements!).join("\n")
+  );
+
+  // Cosmetics state
+  const [paoMonths, setPaoMonths] = useState(merged.paoMonths || 12);
+  const [cosmeticDirections, setCosmeticDirections] = useState(
+    merged.cosmeticDirections || DEFAULT_CONFIG.cosmeticDirections!
+  );
+  const [inciText, setInciText] = useState((merged.inciList || DEFAULT_CONFIG.inciList!).join(", "));
+
+  // Garment state
+  const [fiberComposition, setFiberComposition] = useState(
+    merged.fiberComposition || DEFAULT_CONFIG.fiberComposition!
+  );
+  const [washTemp, setWashTemp] = useState<"30" | "40" | "60" | "hand" | "no_wash">(merged.washTemp || "30");
+  const [bleachRule, setBleachRule] = useState<"any" | "non_chlorine" | "no_bleach">(
+    merged.bleachRule || "no_bleach"
+  );
+  const [tumbleDryRule, setTumbleDryRule] = useState<"low" | "normal" | "no_tumble">(
+    merged.tumbleDryRule || "no_tumble"
+  );
+  const [ironRule, setIronRule] = useState<"low" | "medium" | "high" | "no_iron">(merged.ironRule || "medium");
+  const [dryCleanRule, setDryCleanRule] = useState<"any" | "no_dry_clean">(merged.dryCleanRule || "any");
+  const [countryOfOrigin, setCountryOfOrigin] = useState(merged.countryOfOrigin || "Made in Portugal");
+
+  // Export & Save status
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err" | "info"; text: string } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const searchResults: NutritionIngredient[] = useMemo(
+    () => searchIngredients(searchQuery, 12),
+    [searchQuery]
+  );
+
+  const nutrition = useMemo(
+    () => calculateNutrition(items, servingSizeG, servingsPerContainer),
+    [items, servingSizeG, servingsPerContainer]
+  );
+
+  const handleCategorySwitch = (next: LabelCategory) => {
+    setCategory(next);
+    if (next === "food") setJurisdiction("fda");
+    if (next === "candle") setJurisdiction("astm");
+    if (next === "cosmetics") setJurisdiction("inci");
+    if (next === "garment") setJurisdiction("iso");
+  };
+
+  const addIngredient = (ing: NutritionIngredient) => {
+    setItems((prev) => {
+      const idx = prev.findIndex((i) => i.ingredientId === ing.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], grams: copy[idx].grams + 50 };
+        return copy;
+      }
+      return [...prev, { ingredientId: ing.id, grams: 50 }];
+    });
+  };
+
+  const addCustomIngredient = () => {
+    const clean = customIngName.trim();
+    if (!clean) return;
+    setItems((prev) => [
+      ...prev,
+      {
+        ingredientId: `custom-${Date.now()}`,
+        customName: clean,
+        grams: Math.max(1, Number(customIngGrams) || 25),
+        customNutrition: {
+          kcal: Math.max(0, Number(customIngKcal) || 0),
+          kj: Math.round(Math.max(0, Number(customIngKcal) || 0) * 4.184),
+          fatG: 0,
+          satFatG: 0,
+          carbsG: 10,
+          sugarsG: 2,
+          addedSugarsG: 0,
+          fiberG: 1,
+          proteinG: 2,
+          sodiumMg: 10,
+          saltG: 0.03,
+          allergens: [],
+        },
+      },
+    ]);
+    setCustomIngName("");
+  };
+
+  const updateItemGrams = (index: number, grams: number) => {
+    setItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, grams: Math.max(0, grams) } : item))
+    );
+  };
+
+  const removeItem = (index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const toggleHazard = (h: "flammable" | "irritant" | "environment") => {
+    setClpHazards((prev) => (prev.includes(h) ? prev.filter((x) => x !== h) : [...prev, h]));
+  };
+
+  const handleExportPdf = async (cleanExport: boolean) => {
+    if (!svgRef.current) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      if (cleanExport && !isUnlocked) {
+        const deductRes = await fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reason: `pdf_${sheetTemplate}`,
+            referenceId: productName.slice(0, 48),
+            cost: 1,
+          }),
+        });
+        const deductData = (await deductRes.json()) as { ok?: boolean; credits?: number; error?: string };
+        if (!deductRes.ok) {
+          setStatusMsg({
+            type: "err",
+            text: deductData.error || "Not enough credits. Pick a one-time credit pack on the Pricing page.",
+          });
+          setBusy(false);
+          return;
+        }
+        setIsUnlocked(true);
+        // Let React repaint without watermark before rasterizing
+        await new Promise((r) => setTimeout(r, 80));
+      }
+
+      const pngBytes = await svgElementToPngBytes(svgRef.current, 3);
+      const pdfBytes = await buildImposedLabelPdf({
+        pngBytes,
+        templateId: sheetTemplate,
+        showCutGuides,
+        title: `${productName} - ${sheetTemplate}`,
+      });
+      const safeSlug = productName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "label";
+      downloadBytes(
+        pdfBytes,
+        `labelshelf-${safeSlug}-${sheetTemplate}${cleanExport ? "-300dpi" : "-draft"}.pdf`,
+        "application/pdf"
+      );
+      setStatusMsg({
+        type: "ok",
+        text: cleanExport
+          ? `Clean 300 DPI ${sheetTemplate.toUpperCase()} PDF downloaded.`
+          : `Watermarked draft proof PDF downloaded. Use 1 credit to unlock clean 300 DPI sheets.`,
+      });
+    } catch {
+      setStatusMsg({ type: "err", text: "Could not build PDF in this browser session. Please retry." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportSvg = async () => {
+    if (!svgRef.current) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      if (!isUnlocked) {
+        const deductRes = await fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "svg_vector_export", referenceId: productName.slice(0, 48), cost: 1 }),
+        });
+        const deductData = (await deductRes.json()) as { error?: string };
+        if (!deductRes.ok) {
+          setStatusMsg({
+            type: "err",
+            text: deductData.error || "Not enough credits for clean SVG export.",
+          });
+          setBusy(false);
+          return;
+        }
+        setIsUnlocked(true);
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const str = new XMLSerializer().serializeToString(clone);
+      const bytes = new TextEncoder().encode(str);
+      const safeSlug = productName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "label";
+      downloadBytes(bytes, `labelshelf-${safeSlug}-vector.svg`, "image/svg+xml");
+      setStatusMsg({ type: "ok", text: "Clean vector SVG downloaded." });
+    } catch {
+      setStatusMsg({ type: "err", text: "SVG export failed." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveRecipe = async () => {
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/recipes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: productName,
+          category,
+          jurisdiction,
+          sheetTemplate,
+          payload: {
+            productName,
+            brandLine,
+            netWeightText,
+            batchCode,
+            servingSizeG,
+            servingSizeLabel,
+            servingsPerContainer,
+            items,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+      setStatusMsg({
+        type: "ok",
+        text: "Saved to your LabelShelf Library. Open Library in the top bar anytime to review.",
+      });
+    } catch {
+      setStatusMsg({ type: "err", text: "Could not save recipe right now." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Build formatted ingredient lines
+  const ingredientStatementEn = nutrition.sortedItems
+    .map((it) => {
+      const hasEuAllergen = it.allergens.some((a) => Boolean(EU_14_MAP[a]));
+      return jurisdiction === "eu" || jurisdiction === "uk"
+        ? hasEuAllergen
+          ? it.name.toUpperCase()
+          : it.name
+        : it.name;
+    })
+    .join(", ");
+
+  const ingredientStatementJa = nutrition.sortedItems.map((it) => it.nameJa).join("、");
+
+  // Traffic light color helper (UK FSA per 100g)
+  const tlColor = (val: number, lowMax: number, medMax: number) =>
+    val <= lowMax ? "#15803d" : val <= medMax ? "#d97706" : "#b91c1c";
+
+  const showWatermark = !isUnlocked;
+
+  return (
+    <section id="studio" className="ls-studio-shell" aria-label="Compliance Label Studio">
+      <div className="ls-studio-topbar">
+        <div className="ls-mode-tabs" role="tablist" aria-label="Label Category">
+          {(
+            [
+              ["food", "Food Nutrition"],
+              ["candle", "Candle Safety"],
+              ["cosmetics", "Cosmetics & Soap INCI"],
+              ["garment", "Garment Care ISO"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={category === id}
+              className={`ls-tab ${category === id ? "ls-tab-active" : ""}`}
+              onClick={() => handleCategorySwitch(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {category === "food" && (
+            <select
+              aria-label="Food Jurisdiction"
+              className="ls-select"
+              style={{ width: "auto", minWidth: 190 }}
+              value={jurisdiction}
+              onChange={(e) => setJurisdiction(e.target.value as LabelJurisdiction)}
+            >
+              <option value="fda">US FDA 2020 Nutrition Facts</option>
+              <option value="eu">EU LMIV 1169/2011 (Big-7)</option>
+              <option value="jp">Japan 食品表示法 (MEXT)</option>
+              <option value="uk">UK Traffic Light + Natasha&apos;s Law</option>
+              <option value="ca">Canada Bilingual EN/FR</option>
+            </select>
+          )}
+          {category === "candle" && (
+            <select
+              aria-label="Candle Standard"
+              className="ls-select"
+              style={{ width: "auto", minWidth: 190 }}
+              value={jurisdiction}
+              onChange={(e) => setJurisdiction(e.target.value as LabelJurisdiction)}
+            >
+              <option value="astm">US ASTM F2417 Warning</option>
+              <option value="clp">EU / UK CLP 1272/2008 Hazard</option>
+            </select>
+          )}
+        </div>
+      </div>
+
+      <div className="ls-studio-grid">
+        {/* Left Controls */}
+        <div className="ls-controls-pane">
+          <div className="ls-field-grid ls-field-grid-2">
+            <div>
+              <label className="ls-label" htmlFor="ls-prod-name">Product Name</label>
+              <input
+                id="ls-prod-name"
+                className="ls-input"
+                value={productName}
+                onChange={(e) => setProductName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="ls-label" htmlFor="ls-brand-line">Maker / Brand Line</label>
+              <input
+                id="ls-brand-line"
+                className="ls-input"
+                value={brandLine}
+                onChange={(e) => setBrandLine(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="ls-label" htmlFor="ls-net-wt">Net Weight / Volume</label>
+              <input
+                id="ls-net-wt"
+                className="ls-input"
+                value={netWeightText}
+                onChange={(e) => setNetWeightText(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="ls-label" htmlFor="ls-batch">Batch / Lot / Best By</label>
+              <input
+                id="ls-batch"
+                className="ls-input"
+                value={batchCode}
+                onChange={(e) => setBatchCode(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {category === "food" && (
+            <>
+              <div className="ls-field-grid ls-field-grid-3">
+                <div>
+                  <label className="ls-label" htmlFor="ls-serv-g">Serving Weight (g)</label>
+                  <input
+                    id="ls-serv-g"
+                    type="number"
+                    min={1}
+                    className="ls-input"
+                    value={servingSizeG}
+                    onChange={(e) => setServingSizeG(Math.max(1, Number(e.target.value) || 1))}
+                  />
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-serv-lbl">Serving Measure</label>
+                  <input
+                    id="ls-serv-lbl"
+                    className="ls-input"
+                    value={servingSizeLabel}
+                    onChange={(e) => setServingSizeLabel(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-serv-cnt">Servings / Pack</label>
+                  <input
+                    id="ls-serv-cnt"
+                    type="number"
+                    min={1}
+                    className="ls-input"
+                    value={servingsPerContainer}
+                    onChange={(e) => setServingsPerContainer(Math.max(1, Number(e.target.value) || 1))}
+                  />
+                </div>
+              </div>
+
+              <div className="ls-picker-box">
+                <label className="ls-label" htmlFor="ls-ing-search">
+                  Add Official Ingredients ({NUTRITION_DATABASE.length} USDA FDC / BLS 4.0 / MEXT records)
+                </label>
+                <input
+                  id="ls-ing-search"
+                  className="ls-input"
+                  placeholder="Search oats, honey, olive oil, butter, matcha, sesame, soy..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                <div className="ls-picker-results">
+                  {searchResults.map((ing) => (
+                    <button
+                      key={ing.id}
+                      type="button"
+                      className="ls-picker-item"
+                      onClick={() => addIngredient(ing)}
+                    >
+                      <span>
+                        <strong>{ing.name}</strong>{" "}
+                        <span style={{ fontSize: 12, color: "var(--ls-ink-muted)" }}>
+                          ({ing.source} · {ing.kcal} kcal/100g)
+                        </span>
+                      </span>
+                      <span style={{ fontWeight: 700, color: "var(--ls-accent)" }}>+ Add</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ls-recipe-rows">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="ls-label" style={{ margin: 0 }}>
+                    Batch Formula (Auto-sorted descending by weight · Total {nutrition.totalGrams}g)
+                  </span>
+                </div>
+                {items.map((item, idx) => {
+                  const base = NUTRITION_DATABASE.find((d) => d.id === item.ingredientId);
+                  return (
+                    <div key={`${item.ingredientId}-${idx}`} className="ls-recipe-row">
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>
+                          {item.customName || base?.name || item.ingredientId}
+                        </div>
+                        <div style={{ fontSize: 12, color: "var(--ls-ink-muted)" }}>
+                          {base ? `${base.source} · ${base.kcal} kcal/100g` : "Custom ingredient"}
+                        </div>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Grams for ${item.customName || base?.name}`}
+                        className="ls-input"
+                        value={item.grams}
+                        onChange={(e) => updateItemGrams(idx, Number(e.target.value) || 0)}
+                      />
+                      <button
+                        type="button"
+                        className="ls-btn ls-btn-outline"
+                        style={{ padding: 0, width: 44 }}
+                        aria-label="Remove ingredient"
+                        onClick={() => removeItem(idx)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="ls-picker-box">
+                <div className="ls-label">Add Custom Supplier Ingredient</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 78px 78px auto", gap: 6 }}>
+                  <input
+                    className="ls-input"
+                    placeholder="Ingredient name"
+                    value={customIngName}
+                    onChange={(e) => setCustomIngName(e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    className="ls-input"
+                    placeholder="g"
+                    title="Batch grams"
+                    value={customIngGrams}
+                    onChange={(e) => setCustomIngGrams(Number(e.target.value) || 0)}
+                  />
+                  <input
+                    type="number"
+                    className="ls-input"
+                    placeholder="kcal"
+                    title="kcal per 100g"
+                    value={customIngKcal}
+                    onChange={(e) => setCustomIngKcal(Number(e.target.value) || 0)}
+                  />
+                  <button type="button" className="ls-btn ls-btn-outline" onClick={addCustomIngredient}>
+                    Add
+                  </button>
+                </div>
+              </div>
+
+              <div className="ls-allergen-strip">
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                  Live Allergen Detection (US Big-9 · EU-14 · Japan 8+20)
+                </div>
+                <div style={{ marginBottom: 4 }}>
+                  <strong>US Big-9:</strong>{" "}
+                  {nutrition.detectedAllergens.usBig9.length > 0 ? (
+                    nutrition.detectedAllergens.usBig9.map((a) => (
+                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                    ))
+                  ) : (
+                    <span className="ls-chip">None detected</span>
+                  )}
+                </div>
+                <div style={{ marginBottom: 4 }}>
+                  <strong>EU-14 LMIV:</strong>{" "}
+                  {nutrition.detectedAllergens.eu14.length > 0 ? (
+                    nutrition.detectedAllergens.eu14.map((a) => (
+                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                    ))
+                  ) : (
+                    <span className="ls-chip">None detected</span>
+                  )}
+                </div>
+                <div>
+                  <strong>Japan 特定原材料8品目:</strong>{" "}
+                  {nutrition.detectedAllergens.jpMandatory8.length > 0 ? (
+                    nutrition.detectedAllergens.jpMandatory8.map((a) => (
+                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                    ))
+                  ) : (
+                    <span className="ls-chip">該当なし</span>
+                  )}
+                  {nutrition.detectedAllergens.jpRecommended20.length > 0 && (
+                    <span style={{ marginLeft: 6 }}>
+                      <strong>推奨20:</strong>{" "}
+                      {nutrition.detectedAllergens.jpRecommended20.map((a) => (
+                        <span key={a} className="ls-chip">{a}</span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {category === "candle" && (
+            <div className="ls-field-grid">
+              <div className="ls-field-grid ls-field-grid-2">
+                <div>
+                  <label className="ls-label" htmlFor="ls-wax">Wax / Composition</label>
+                  <input
+                    id="ls-wax"
+                    className="ls-input"
+                    value={candleWaxType}
+                    onChange={(e) => setCandleWaxType(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-burn">Burn Time / Allergens Line</label>
+                  <input
+                    id="ls-burn"
+                    className="ls-input"
+                    value={candleBurnHours}
+                    onChange={(e) => setCandleBurnHours(e.target.value)}
+                  />
+                </div>
+              </div>
+              {jurisdiction === "clp" && (
+                <>
+                  <div className="ls-field-grid ls-field-grid-2">
+                    <div>
+                      <label className="ls-label" htmlFor="ls-ufi">EU CLP UFI Code</label>
+                      <input
+                        id="ls-ufi"
+                        className="ls-input"
+                        value={clpUfiCode}
+                        onChange={(e) => setClpUfiCode(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="ls-label" htmlFor="ls-sig">Signal Word</label>
+                      <select
+                        id="ls-sig"
+                        className="ls-select"
+                        value={clpSignalWord}
+                        onChange={(e) => setClpSignalWord(e.target.value as "WARNING" | "DANGER")}
+                      >
+                        <option value="WARNING">WARNING</option>
+                        <option value="DANGER">DANGER</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="ls-label">GHS Red-Bordered Pictograms</span>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {(["flammable", "irritant", "environment"] as const).map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          className={`ls-tab ${clpHazards.includes(h) ? "ls-tab-active" : ""}`}
+                          onClick={() => toggleHazard(h)}
+                        >
+                          {h === "flammable" ? "GHS02 Flammable" : h === "irritant" ? "GHS07 Irritant" : "GHS09 Environment"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+              <div>
+                <label className="ls-label" htmlFor="ls-clp-st">Safety / H &amp; P Statements (one per line)</label>
+                <textarea
+                  id="ls-clp-st"
+                  className="ls-textarea"
+                  value={clpStatementsText}
+                  onChange={(e) => setClpStatementsText(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {category === "cosmetics" && (
+            <div className="ls-field-grid">
+              <div>
+                <label className="ls-label" htmlFor="ls-inci">INCI Ingredients (descending order, comma separated)</label>
+                <textarea
+                  id="ls-inci"
+                  className="ls-textarea"
+                  value={inciText}
+                  onChange={(e) => setInciText(e.target.value)}
+                />
+              </div>
+              <div className="ls-field-grid ls-field-grid-2">
+                <div>
+                  <label className="ls-label" htmlFor="ls-pao">PAO Open-Jar Shelf Life</label>
+                  <select
+                    id="ls-pao"
+                    className="ls-select"
+                    value={paoMonths}
+                    onChange={(e) => setPaoMonths(Number(e.target.value))}
+                  >
+                    <option value={6}>6M (6 Months)</option>
+                    <option value={12}>12M (12 Months)</option>
+                    <option value={18}>18M (18 Months)</option>
+                    <option value={24}>24M (24 Months)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-cos-dir">Usage Directions</label>
+                  <input
+                    id="ls-cos-dir"
+                    className="ls-input"
+                    value={cosmeticDirections}
+                    onChange={(e) => setCosmeticDirections(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {category === "garment" && (
+            <div className="ls-field-grid">
+              <div className="ls-field-grid ls-field-grid-2">
+                <div>
+                  <label className="ls-label" htmlFor="ls-fiber">Fiber Composition (%)</label>
+                  <input
+                    id="ls-fiber"
+                    className="ls-input"
+                    value={fiberComposition}
+                    onChange={(e) => setFiberComposition(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-origin">Country of Origin</label>
+                  <input
+                    id="ls-origin"
+                    className="ls-input"
+                    value={countryOfOrigin}
+                    onChange={(e) => setCountryOfOrigin(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="ls-field-grid ls-field-grid-3">
+                <div>
+                  <label className="ls-label" htmlFor="ls-wash">Wash (ISO 3758)</label>
+                  <select
+                    id="ls-wash"
+                    className="ls-select"
+                    value={washTemp}
+                    onChange={(e) => setWashTemp(e.target.value as typeof washTemp)}
+                  >
+                    <option value="30">Machine Wash 30°C</option>
+                    <option value="40">Machine Wash 40°C</option>
+                    <option value="60">Machine Wash 60°C</option>
+                    <option value="hand">Hand Wash Only</option>
+                    <option value="no_wash">Do Not Wash</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-bleach">Bleach</label>
+                  <select
+                    id="ls-bleach"
+                    className="ls-select"
+                    value={bleachRule}
+                    onChange={(e) => setBleachRule(e.target.value as typeof bleachRule)}
+                  >
+                    <option value="no_bleach">Do Not Bleach</option>
+                    <option value="non_chlorine">Non-Chlorine Only</option>
+                    <option value="any">Any Bleach Allowed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-tumble">Tumble Dry</label>
+                  <select
+                    id="ls-tumble"
+                    className="ls-select"
+                    value={tumbleDryRule}
+                    onChange={(e) => setTumbleDryRule(e.target.value as typeof tumbleDryRule)}
+                  >
+                    <option value="no_tumble">Do Not Tumble Dry</option>
+                    <option value="low">Tumble Dry Low</option>
+                    <option value="normal">Tumble Dry Normal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-iron">Iron</label>
+                  <select
+                    id="ls-iron"
+                    className="ls-select"
+                    value={ironRule}
+                    onChange={(e) => setIronRule(e.target.value as typeof ironRule)}
+                  >
+                    <option value="low">Low Iron (110°C)</option>
+                    <option value="medium">Medium Iron (150°C)</option>
+                    <option value="high">High Iron (200°C)</option>
+                    <option value="no_iron">Do Not Iron</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ls-label" htmlFor="ls-dryclean">Dry Clean</label>
+                  <select
+                    id="ls-dryclean"
+                    className="ls-select"
+                    value={dryCleanRule}
+                    onChange={(e) => setDryCleanRule(e.target.value as typeof dryCleanRule)}
+                  >
+                    <option value="any">Professional Dry Clean</option>
+                    <option value="no_dry_clean">Do Not Dry Clean</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Live Print Proof & Sheet Imposition */}
+        <div className="ls-output-pane">
+          <div className="ls-canvas-stage">
+            <svg
+              ref={svgRef}
+              width={420}
+              height={540}
+              viewBox="0 0 420 540"
+              style={{ width: "100%", maxWidth: 420, height: "auto", background: "#ffffff" }}
+              role="img"
+              aria-label={`${productName} compliance label artwork`}
+            >
+              <rect x="0" y="0" width="420" height="540" fill="#ffffff" />
+
+              {/* FOOD: FDA 2020 */}
+              {category === "food" && jurisdiction === "fda" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="42" fontSize="29" fontWeight="900">Nutrition Facts</text>
+                  <line x1="22" y1="50" x2="398" y2="50" stroke="#111111" strokeWidth="1" />
+                  <text x="24" y="68" fontSize="13">{nutrition.servingsPerContainer} servings per container</text>
+                  <text x="24" y="88" fontSize="15" fontWeight="800">Serving size</text>
+                  <text x="396" y="88" fontSize="15" fontWeight="800" textAnchor="end">{servingSizeLabel}</text>
+                  <rect x="22" y="96" width="376" height="10" fill="#111111" />
+                  <text x="24" y="120" fontSize="11" fontWeight="800">Amount per serving</text>
+                  <text x="24" y="148" fontSize="26" fontWeight="900">Calories</text>
+                  <text x="396" y="150" fontSize="34" fontWeight="900" textAnchor="end">{nutrition.perServing.kcal}</text>
+                  <rect x="22" y="158" width="376" height="5" fill="#111111" />
+                  <text x="396" y="175" fontSize="11" fontWeight="800" textAnchor="end">% Daily Value*</text>
+                  {[
+                    ["Total Fat", `${nutrition.perServing.fatG}g`, `${nutrition.dvPercent.fat}%`, true, 0],
+                    ["Saturated Fat", `${nutrition.perServing.satFatG}g`, `${nutrition.dvPercent.satFat}%`, false, 14],
+                    ["Trans Fat", `${nutrition.perServing.transFatG}g`, "", false, 14],
+                    ["Cholesterol", `${nutrition.perServing.cholesterolMg}mg`, `${nutrition.dvPercent.cholesterol}%`, true, 0],
+                    ["Sodium", `${nutrition.perServing.sodiumMg}mg`, `${nutrition.dvPercent.sodium}%`, true, 0],
+                    ["Total Carbohydrate", `${nutrition.perServing.carbsG}g`, `${nutrition.dvPercent.carbs}%`, true, 0],
+                    ["Dietary Fiber", `${nutrition.perServing.fiberG}g`, `${nutrition.dvPercent.fiber}%`, false, 14],
+                    ["Total Sugars", `${nutrition.perServing.sugarsG}g`, "", false, 14],
+                    [`Includes ${nutrition.perServing.addedSugarsG}g Added Sugars`, "", `${nutrition.dvPercent.addedSugars}%`, false, 24],
+                    ["Protein", `${nutrition.perServing.proteinG}g`, `${nutrition.dvPercent.protein}%`, true, 0],
+                  ].map(([lbl, val, dv, bold, indent], i) => {
+                    const y = 196 + i * 21;
+                    return (
+                      <g key={String(lbl)}>
+                        <line x1="22" y1={y - 14} x2="398" y2={y - 14} stroke="#111111" strokeWidth="0.8" />
+                        <text x={24 + Number(indent)} y={y} fontSize="12.5" fontWeight={bold ? "800" : "400"}>
+                          {String(lbl)} <tspan fontWeight="400">{String(val)}</tspan>
+                        </text>
+                        <text x="396" y={y} fontSize="12.5" fontWeight="800" textAnchor="end">{String(dv)}</text>
+                      </g>
+                    );
+                  })}
+                  <rect x="22" y="394" width="376" height="8" fill="#111111" />
+                  <text x="24" y="416" fontSize="11.5">Vitamin D {nutrition.perServing.vitaminDMcg}mcg · Calcium {nutrition.perServing.calciumMg}mg</text>
+                  <text x="396" y="416" fontSize="11.5" textAnchor="end">{nutrition.dvPercent.vitaminD}% · {nutrition.dvPercent.calcium}%</text>
+                  <line x1="22" y1="423" x2="398" y2="423" stroke="#111111" strokeWidth="0.8" />
+                  <text x="24" y="438" fontSize="11.5">Iron {nutrition.perServing.ironMg}mg · Potassium {nutrition.perServing.potassiumMg}mg</text>
+                  <text x="396" y="438" fontSize="11.5" textAnchor="end">{nutrition.dvPercent.iron}% · {nutrition.dvPercent.potassium}%</text>
+                  <line x1="22" y1="446" x2="398" y2="446" stroke="#111111" strokeWidth="1.5" />
+                  {wrapLines(`INGREDIENTS: ${ingredientStatementEn}`, 58).slice(0, 2).map((line, i) => (
+                    <text key={i} x="24" y={463 + i * 14} fontSize="10.5">{line}</text>
+                  ))}
+                  <text x="24" y="495" fontSize="11" fontWeight="800">
+                    {nutrition.detectedAllergens.usBig9.length > 0
+                      ? `CONTAINS: ${nutrition.detectedAllergens.usBig9.join(", ").toUpperCase()}.`
+                      : "CONTAINS: No US Big-9 major allergens."}
+                  </text>
+                  <text x="24" y="516" fontSize="10" fill="#444444">{brandLine} · {netWeightText} · {batchCode}</text>
+                </g>
+              )}
+
+              {/* FOOD: EU LMIV 1169/2011 */}
+              {category === "food" && jurisdiction === "eu" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="38" fontSize="18" fontWeight="800">{productName.slice(0, 34)}</text>
+                  <text x="24" y="56" fontSize="12" fill="#444444">{brandLine} · {netWeightText}</text>
+                  <rect x="22" y="68" width="376" height="28" fill="#1f1d1a" />
+                  <text x="30" y="86" fontSize="12" fontWeight="800" fill="#ffffff">Nutrition / Nährwerte</text>
+                  <text x="285" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">Per 100g</text>
+                  <text x="390" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">Per {servingSizeG}g</text>
+                  {[
+                    ["Energy / Brennwert", `${nutrition.per100g.kj} kJ / ${nutrition.per100g.kcal} kcal`, `${nutrition.perServing.kj} kJ / ${nutrition.perServing.kcal} kcal`, true],
+                    ["Fat / Fett", `${nutrition.per100g.fatG} g`, `${nutrition.perServing.fatG} g`, true],
+                    ["  of which saturates / gesättigte", `${nutrition.per100g.satFatG} g`, `${nutrition.perServing.satFatG} g`, false],
+                    ["Carbohydrate / Kohlenhydrate", `${nutrition.per100g.carbsG} g`, `${nutrition.perServing.carbsG} g`, true],
+                    ["  of which sugars / Zucker", `${nutrition.per100g.sugarsG} g`, `${nutrition.perServing.sugarsG} g`, false],
+                    ["Fibre / Ballaststoffe", `${nutrition.per100g.fiberG} g`, `${nutrition.perServing.fiberG} g`, false],
+                    ["Protein / Eiweiß", `${nutrition.per100g.proteinG} g`, `${nutrition.perServing.proteinG} g`, true],
+                    ["Salt / Salz (Na × 2.5)", `${nutrition.per100g.saltG} g`, `${nutrition.perServing.saltG} g`, true],
+                  ].map(([lbl, p100, pServ, bold], idx) => {
+                    const y = 118 + idx * 30;
+                    return (
+                      <g key={String(lbl)}>
+                        <line x1="22" y1={y + 8} x2="398" y2={y + 8} stroke="#cccccc" strokeWidth="1" />
+                        <text x="26" y={y} fontSize="12" fontWeight={bold ? "800" : "400"}>{String(lbl)}</text>
+                        <text x="285" y={y} fontSize="11.5" fontWeight={bold ? "700" : "400"} textAnchor="end">{String(p100)}</text>
+                        <text x="390" y={y} fontSize="11.5" textAnchor="end">{String(pServ)}</text>
+                      </g>
+                    );
+                  })}
+                  <text x="24" y="376" fontSize="12" fontWeight="800">Ingredients / Zutaten (EU-14 allergens in CAPS):</text>
+                  {wrapLines(ingredientStatementEn, 56).slice(0, 4).map((line, i) => (
+                    <text key={i} x="24" y={396 + i * 16} fontSize="11.5">{line}</text>
+                  ))}
+                  <rect x="24" y="466" width="372" height="28" rx="4" fill="#f5f0e6" stroke="#c7bba7" />
+                  <text x="32" y="484" fontSize="11" fontWeight="800">
+                    EU-14 ALLERGENS: {nutrition.detectedAllergens.eu14.join(", ") || "NONE"}
+                  </text>
+                  <text x="24" y="514" fontSize="10.5" fill="#444444">Regulation (EU) No 1169/2011 · {batchCode}</text>
+                </g>
+              )}
+
+              {/* FOOD: JAPAN 食品表示法 */}
+              {category === "food" && jurisdiction === "jp" && (
+                <g fontFamily="Hiragino Sans, Noto Sans JP, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <rect x="22" y="20" width="376" height="30" fill="#111111" />
+                  <text x="210" y="40" fontSize="14" fontWeight="800" fill="#ffffff" textAnchor="middle">
+                    食品表示法 一括表示・栄養成分表示
+                  </text>
+                  {[
+                    ["名称", productName.slice(0, 26)],
+                    ["原材料名", ingredientStatementJa.slice(0, 32)],
+                    ["内容量", netWeightText],
+                    ["製造・ロット", `${brandLine} / ${batchCode}`],
+                  ].map(([k, v], i) => {
+                    const y = 76 + i * 32;
+                    return (
+                      <g key={k}>
+                        <line x1="22" y1={y + 10} x2="398" y2={y + 10} stroke="#111111" strokeWidth="1" />
+                        <line x1="115" y1={y - 22} x2="115" y2={y + 10} stroke="#111111" strokeWidth="1" />
+                        <text x="28" y={y} fontSize="12" fontWeight="700">{k}</text>
+                        <text x="124" y={y} fontSize="11.5">{v}</text>
+                      </g>
+                    );
+                  })}
+                  <text x="24" y="220" fontSize="13" fontWeight="800">
+                    栄養成分表示（100g当たり / {servingSizeLabel}）推定値
+                  </text>
+                  <rect x="22" y="228" width="376" height="170" fill="none" stroke="#111111" strokeWidth="1.5" />
+                  {[
+                    ["熱量 (Energy)", `${nutrition.per100g.kcal} kcal`, `${nutrition.perServing.kcal} kcal`],
+                    ["たんぱく質 (Protein)", `${nutrition.per100g.proteinG} g`, `${nutrition.perServing.proteinG} g`],
+                    ["脂質 (Fat)", `${nutrition.per100g.fatG} g`, `${nutrition.perServing.fatG} g`],
+                    ["炭水化物 (Carbs)", `${nutrition.per100g.carbsG} g`, `${nutrition.perServing.carbsG} g`],
+                    ["食塩相当量 (Salt Eq.)", `${nutrition.per100g.saltG} g`, `${nutrition.perServing.saltG} g`],
+                  ].map(([k, p100, pServ], i) => {
+                    const y = 254 + i * 33;
+                    return (
+                      <g key={k}>
+                        {i > 0 && <line x1="22" y1={y - 22} x2="398" y2={y - 22} stroke="#111111" strokeWidth="0.8" />}
+                        <text x="30" y={y} fontSize="12.5" fontWeight="700">{k}</text>
+                        <text x="275" y={y} fontSize="12.5" textAnchor="end">{p100}</text>
+                        <text x="388" y={y} fontSize="12.5" fontWeight="700" textAnchor="end">{pServ}</text>
+                      </g>
+                    );
+                  })}
+                  <text x="24" y="424" fontSize="12" fontWeight="800">
+                    特定原材料（義務8品目）: {nutrition.detectedAllergens.jpMandatory8.join("・") || "なし"}
+                  </text>
+                  <text x="24" y="448" fontSize="11.5">
+                    特定原材料に準ずるもの（推奨20品目）: {nutrition.detectedAllergens.jpRecommended20.join("・") || "なし"}
+                  </text>
+                  <text x="24" y="512" fontSize="10" fill="#555555">参照データベース: MEXT日本食品標準成分表 / USDA / BLS 4.0</text>
+                </g>
+              )}
+
+              {/* FOOD: UK TRAFFIC LIGHT */}
+              {category === "food" && jurisdiction === "uk" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="38" fontSize="17" fontWeight="800">{productName.slice(0, 34)}</text>
+                  <text x="24" y="56" fontSize="11.5" fill="#444444">Each {servingSizeG}g portion contains (UK FSA Traffic Light):</text>
+                  {[
+                    { label: "Energy", val: `${nutrition.perServing.kcal}kcal`, sub: `${nutrition.perServing.kj}kJ`, ri: `${Math.round((nutrition.perServing.kcal / 2000) * 100)}%`, color: "#4b5563" },
+                    { label: "Fat", val: `${nutrition.perServing.fatG}g`, sub: "100g: " + nutrition.per100g.fatG + "g", ri: `${Math.round((nutrition.perServing.fatG / 70) * 100)}%`, color: tlColor(nutrition.per100g.fatG, 3, 17.5) },
+                    { label: "Saturates", val: `${nutrition.perServing.satFatG}g`, sub: "100g: " + nutrition.per100g.satFatG + "g", ri: `${Math.round((nutrition.perServing.satFatG / 20) * 100)}%`, color: tlColor(nutrition.per100g.satFatG, 1.5, 5) },
+                    { label: "Sugars", val: `${nutrition.perServing.sugarsG}g`, sub: "100g: " + nutrition.per100g.sugarsG + "g", ri: `${Math.round((nutrition.perServing.sugarsG / 90) * 100)}%`, color: tlColor(nutrition.per100g.sugarsG, 5, 22.5) },
+                    { label: "Salt", val: `${nutrition.perServing.saltG}g`, sub: "100g: " + nutrition.per100g.saltG + "g", ri: `${Math.round((nutrition.perServing.saltG / 6) * 100)}%`, color: tlColor(nutrition.per100g.saltG, 0.3, 1.5) },
+                  ].map((b, i) => {
+                    const x = 22 + i * 76;
+                    return (
+                      <g key={b.label}>
+                        <rect x={x} y="68" width="70" height="104" rx="10" fill={b.color} />
+                        <text x={x + 35} y="88" fontSize="11" fontWeight="800" fill="#ffffff" textAnchor="middle">{b.label}</text>
+                        <rect x={x + 4} y="96" width="62" height="44" rx="6" fill="#ffffff" />
+                        <text x={x + 35} y="116" fontSize="13" fontWeight="900" fill="#111111" textAnchor="middle">{b.val}</text>
+                        <text x={x + 35} y="132" fontSize="8.5" fill="#444444" textAnchor="middle">{b.sub}</text>
+                        <text x={x + 35} y="160" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="middle">{b.ri} RI</text>
+                      </g>
+                    );
+                  })}
+                  <text x="24" y="204" fontSize="12.5" fontWeight="800">Typical Values per 100g</text>
+                  <text x="24" y="226" fontSize="12">Energy: {nutrition.per100g.kj} kJ / {nutrition.per100g.kcal} kcal · Protein: {nutrition.per100g.proteinG}g</text>
+                  <text x="24" y="246" fontSize="12">Fat: {nutrition.per100g.fatG}g (Saturates: {nutrition.per100g.satFatG}g) · Carbs: {nutrition.per100g.carbsG}g (Sugars: {nutrition.per100g.sugarsG}g)</text>
+                  <text x="24" y="266" fontSize="12">Fibre: {nutrition.per100g.fiberG}g · Salt: {nutrition.per100g.saltG}g</text>
+                  <line x1="22" y1="284" x2="398" y2="284" stroke="#111111" strokeWidth="1.5" />
+                  <text x="24" y="308" fontSize="12.5" fontWeight="800">Natasha&apos;s Law Ingredients (Allergens in CAPS):</text>
+                  {wrapLines(ingredientStatementEn, 54).slice(0, 5).map((line, i) => (
+                    <text key={i} x="24" y={330 + i * 18} fontSize="11.5">{line}</text>
+                  ))}
+                  <text x="24" y="454" fontSize="11.5" fontWeight="800">
+                    ALLERGY ADVICE: Contains {nutrition.detectedAllergens.eu14.join(", ") || "no UK 14 allergens"}.
+                  </text>
+                  <text x="24" y="510" fontSize="10.5" fill="#444444">{brandLine} · {netWeightText} · {batchCode}</text>
+                </g>
+              )}
+
+              {/* FOOD: CANADA BILINGUAL */}
+              {category === "food" && jurisdiction === "ca" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="38" fontSize="22" fontWeight="900">Nutrition Facts</text>
+                  <text x="24" y="60" fontSize="20" fontWeight="900">Valeur nutritive</text>
+                  <text x="24" y="80" fontSize="11.5">Per {servingSizeLabel}</text>
+                  <rect x="22" y="88" width="376" height="8" fill="#111111" />
+                  <text x="24" y="114" fontSize="20" fontWeight="900">Calories {nutrition.perServing.kcal}</text>
+                  <text x="396" y="114" fontSize="11" fontWeight="800" textAnchor="end">% Daily Value / % valeur quotidienne*</text>
+                  {[
+                    ["Fat / Lipides", `${nutrition.perServing.fatG} g`, `${nutrition.dvPercent.fat} %`],
+                    ["Saturated / saturés", `${nutrition.perServing.satFatG} g`, `${nutrition.dvPercent.satFat} %`],
+                    ["Carbohydrate / Glucides", `${nutrition.perServing.carbsG} g`, ""],
+                    ["Fibre / Fibres", `${nutrition.perServing.fiberG} g`, `${nutrition.dvPercent.fiber} %`],
+                    ["Sugars / Sucres", `${nutrition.perServing.sugarsG} g`, `${Math.round((nutrition.perServing.sugarsG / 100) * 100)} %`],
+                    ["Protein / Protéines", `${nutrition.perServing.proteinG} g`, ""],
+                    ["Sodium", `${nutrition.perServing.sodiumMg} mg`, `${nutrition.dvPercent.sodium} %`],
+                    ["Potassium", `${nutrition.perServing.potassiumMg} mg`, `${nutrition.dvPercent.potassium} %`],
+                    ["Calcium", `${nutrition.perServing.calciumMg} mg`, `${nutrition.dvPercent.calcium} %`],
+                    ["Iron / Fer", `${nutrition.perServing.ironMg} mg`, `${nutrition.dvPercent.iron} %`],
+                  ].map(([lbl, val, dv], i) => {
+                    const y = 140 + i * 24;
+                    return (
+                      <g key={String(lbl)}>
+                        <line x1="22" y1={y - 16} x2="398" y2={y - 16} stroke="#111111" strokeWidth="0.8" />
+                        <text x="24" y={y} fontSize="12" fontWeight="700">{lbl} <tspan fontWeight="400">{val}</tspan></text>
+                        <text x="396" y={y} fontSize="12" fontWeight="800" textAnchor="end">{dv}</text>
+                      </g>
+                    );
+                  })}
+                  <rect x="22" y="372" width="376" height="5" fill="#111111" />
+                  {wrapLines(`Ingredients / Ingrédients: ${ingredientStatementEn}`, 56).slice(0, 3).map((line, i) => (
+                    <text key={i} x="24" y={396 + i * 15} fontSize="10.5">{line}</text>
+                  ))}
+                  <text x="24" y="456" fontSize="11" fontWeight="800">
+                    Contains / Contient: {nutrition.detectedAllergens.usBig9.join(", ") || "None / Aucun"}
+                  </text>
+                  <text x="24" y="512" fontSize="10.5" fill="#444444">{brandLine} · {netWeightText} · {batchCode}</text>
+                </g>
+              )}
+
+              {/* CANDLE: ASTM F2417 */}
+              {category === "candle" && jurisdiction === "astm" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" rx="8" fill="#ffffff" stroke="#111111" strokeWidth="2.5" />
+                  <rect x="14" y="12" width="392" height="68" rx="6" fill="#1f1d1a" />
+                  <polygon points="48,26 68,62 28,62" fill="#f59e0b" stroke="#ffffff" strokeWidth="2" />
+                  <text x="48" y="56" fontSize="22" fontWeight="900" fill="#111111" textAnchor="middle">!</text>
+                  <text x="84" y="54" fontSize="28" fontWeight="900" fill="#ffffff" letterSpacing="2">WARNING</text>
+                  <text x="24" y="108" fontSize="16" fontWeight="800">{productName}</text>
+                  <text x="24" y="130" fontSize="12.5" fill="#444444">{candleWaxType} · {candleBurnHours}</text>
+                  <line x1="24" y1="146" x2="396" y2="146" stroke="#111111" strokeWidth="1.5" />
+                  <text x="24" y="172" fontSize="13" fontWeight="800">TO PREVENT FIRE AND SERIOUS INJURY:</text>
+                  {clpStatementsText
+                    .split("\n")
+                    .filter(Boolean)
+                    .slice(0, 6)
+                    .map((st, idx) => (
+                      <g key={idx}>
+                        <circle cx="30" cy={202 + idx * 36} r="3.5" fill="#b45309" />
+                        {wrapLines(st, 48).slice(0, 2).map((ln, li) => (
+                          <text key={li} x="42" y={206 + idx * 36 + li * 15} fontSize="12.5">{ln}</text>
+                        ))}
+                      </g>
+                    ))}
+                  <line x1="24" y1="448" x2="396" y2="448" stroke="#111111" strokeWidth="1.5" />
+                  <text x="24" y="476" fontSize="13" fontWeight="800">{brandLine}</text>
+                  <text x="24" y="498" fontSize="12">{netWeightText} · {batchCode}</text>
+                  <text x="396" y="498" fontSize="11" fill="#555555" textAnchor="end">ASTM F2417 Standard</text>
+                </g>
+              )}
+
+              {/* CANDLE: EU CLP 1272/2008 */}
+              {category === "candle" && jurisdiction === "clp" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" rx="6" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="42" fontSize="17" fontWeight="900">{productName.slice(0, 34)}</text>
+                  <text x="24" y="62" fontSize="12" fill="#444444">{candleWaxType}</text>
+                  <text x="24" y="82" fontSize="12" fontWeight="700">{candleBurnHours}</text>
+                  <rect x="24" y="96" width="372" height="34" rx="4" fill="#fef2f2" stroke="#dc2626" strokeWidth="1.5" />
+                  <text x="36" y="119" fontSize="18" fontWeight="900" fill="#b91c1c">{clpSignalWord}</text>
+                  <text x="386" y="118" fontSize="11.5" fontWeight="800" fill="#111111" textAnchor="end">UFI: {clpUfiCode}</text>
+
+                  {/* Red-bordered GHS Diamonds */}
+                  <g transform="translate(0, 148)">
+                    {clpHazards.map((hz, i) => {
+                      const cx = 86 + i * 115;
+                      const cy = 44;
+                      return (
+                        <g key={hz}>
+                          <polygon
+                            points={`${cx},${cy - 38} ${cx + 38},${cy} ${cx},${cy + 38} ${cx - 38},${cy}`}
+                            fill="#ffffff"
+                            stroke="#dc2626"
+                            strokeWidth="6"
+                          />
+                          {hz === "irritant" && (
+                            <text x={cx} y={cy + 14} fontSize="38" fontWeight="900" textAnchor="middle" fill="#111111">!</text>
+                          )}
+                          {hz === "flammable" && (
+                            <path
+                              d={`M${cx} ${cy - 18} C${cx + 12} ${cy - 2} ${cx + 14} ${cy + 12} ${cx} ${cy + 18} C${cx - 14} ${cy + 12} ${cx - 12} ${cy - 2} ${cx} ${cy - 18} Z`}
+                              fill="#111111"
+                            />
+                          )}
+                          {hz === "environment" && (
+                            <g stroke="#111111" strokeWidth="2.5" fill="none">
+                              <line x1={cx - 12} y1={cy + 12} x2={cx + 14} y2={cy + 12} />
+                              <line x1={cx - 6} y1={cy + 12} x2={cx - 6} y2={cy - 12} />
+                              <line x1={cx - 6} y1={cy - 4} x2={cx - 16} y2={cy - 12} />
+                              <line x1={cx - 6} y1={cy - 2} x2={cx + 4} y2={cy - 10} />
+                              <ellipse cx={cx + 10} cy={cy + 4} rx="8" ry="4" fill="#111111" />
+                            </g>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+
+                  <line x1="24" y1="248" x2="396" y2="248" stroke="#111111" strokeWidth="1" />
+                  {clpStatementsText
+                    .split("\n")
+                    .filter(Boolean)
+                    .slice(0, 6)
+                    .map((st, idx) => (
+                      <g key={idx}>
+                        {wrapLines(st, 52).slice(0, 2).map((ln, li) => (
+                          <text key={li} x="24" y={272 + idx * 32 + li * 14} fontSize="11.5">{ln}</text>
+                        ))}
+                      </g>
+                    ))}
+                  <line x1="24" y1="468" x2="396" y2="468" stroke="#111111" strokeWidth="1" />
+                  <text x="24" y="492" fontSize="12" fontWeight="800">{brandLine} · {netWeightText}</text>
+                  <text x="24" y="512" fontSize="10.5" fill="#444444">EC Regulation 1272/2008 (CLP) · {batchCode}</text>
+                </g>
+              )}
+
+              {/* COSMETICS & SOAP INCI */}
+              {category === "cosmetics" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" rx="8" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <rect x="24" y="24" width="372" height="6" fill="#3f6212" />
+                  <text x="24" y="58" fontSize="20" fontWeight="900">{productName.slice(0, 30)}</text>
+                  <text x="24" y="80" fontSize="13" fontWeight="700" fill="#57524b">{brandLine}</text>
+                  <line x1="24" y1="96" x2="396" y2="96" stroke="#111111" strokeWidth="1" />
+                  <text x="24" y="120" fontSize="12.5" fontWeight="800">INGREDIENTS (INCI):</text>
+                  {wrapLines(inciText, 50).slice(0, 8).map((line, i) => (
+                    <text key={i} x="24" y={142 + i * 19} fontSize="12.5">{line}</text>
+                  ))}
+                  <line x1="24" y1="308" x2="396" y2="308" stroke="#111111" strokeWidth="1" />
+                  <text x="24" y="332" fontSize="12" fontWeight="800">DIRECTIONS:</text>
+                  {wrapLines(cosmeticDirections, 54).slice(0, 3).map((line, i) => (
+                    <text key={i} x="24" y={352 + i * 17} fontSize="11.5">{line}</text>
+                  ))}
+                  <text x="24" y="410" fontSize="10.5" fill="#555555">*Naturally occurring in essential oils.</text>
+
+                  {/* PAO Open Jar SVG Icon */}
+                  <g transform="translate(316, 422)">
+                    <path d="M10 18 L54 18 L50 58 L14 58 Z" fill="none" stroke="#111111" strokeWidth="2.5" />
+                    <path d="M10 18 L50 4 L54 11 L16 21" fill="none" stroke="#111111" strokeWidth="2.5" />
+                    <text x="32" y="44" fontSize="14" fontWeight="900" textAnchor="middle">{paoMonths}M</text>
+                  </g>
+
+                  <text x="24" y="458" fontSize="15" fontWeight="900">{netWeightText}</text>
+                  <text x="24" y="482" fontSize="12" fontWeight="700">{batchCode}</text>
+                  <text x="24" y="508" fontSize="10.5" fill="#444444">EU Reg. 1223/2009 · FDA Cosmetic INCI Compliant</text>
+                </g>
+              )}
+
+              {/* GARMENT CARE ISO 3758 */}
+              {category === "garment" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="12" width="392" height="516" rx="8" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="210" y="54" fontSize="19" fontWeight="900" textAnchor="middle">{brandLine.toUpperCase()}</text>
+                  <text x="210" y="78" fontSize="14" fontWeight="700" textAnchor="middle" fill="#444444">{productName}</text>
+                  <line x1="40" y1="96" x2="380" y2="96" stroke="#111111" strokeWidth="1.5" />
+                  <text x="210" y="128" fontSize="13" fontWeight="800" textAnchor="middle">FIBER COMPOSITION</text>
+                  <text x="210" y="154" fontSize="15" textAnchor="middle">{fiberComposition}</text>
+                  <text x="210" y="182" fontSize="13" fontWeight="700" textAnchor="middle">{countryOfOrigin.toUpperCase()}</text>
+                  <line x1="40" y1="204" x2="380" y2="204" stroke="#111111" strokeWidth="1.5" />
+                  <text x="210" y="232" fontSize="12.5" fontWeight="800" textAnchor="middle">ISO 3758 CARE SYMBOLS</text>
+
+                  {/* 5 Vector ISO 3758 Icons */}
+                  <g transform="translate(36, 252)" stroke="#111111" strokeWidth="2.6" fill="none">
+                    {/* 1. Wash Tub */}
+                    <g transform="translate(0, 0)">
+                      <path d="M4 14 L12 48 L48 48 L56 14" />
+                      <path d="M8 22 Q20 16 30 22 T52 22" />
+                      {washTemp !== "hand" && washTemp !== "no_wash" && (
+                        <text x="30" y="41" fontSize="14" fontWeight="800" fill="#111111" stroke="none" textAnchor="middle">{washTemp}°</text>
+                      )}
+                      {washTemp === "hand" && (
+                        <text x="30" y="40" fontSize="10" fontWeight="800" fill="#111111" stroke="none" textAnchor="middle">HAND</text>
+                      )}
+                      {washTemp === "no_wash" && (
+                        <>
+                          <line x1="8" y1="10" x2="52" y2="52" />
+                          <line x1="52" y1="10" x2="8" y2="52" />
+                        </>
+                      )}
+                    </g>
+                    {/* 2. Bleach Triangle */}
+                    <g transform="translate(72, 0)">
+                      <polygon points="30,10 54,48 6,48" />
+                      {bleachRule === "non_chlorine" && (
+                        <>
+                          <line x1="22" y1="48" x2="38" y2="24" />
+                          <line x1="34" y1="48" x2="46" y2="30" />
+                        </>
+                      )}
+                      {bleachRule === "no_bleach" && (
+                        <>
+                          <line x1="8" y1="12" x2="52" y2="52" />
+                          <line x1="52" y1="12" x2="8" y2="52" />
+                        </>
+                      )}
+                    </g>
+                    {/* 3. Tumble Dry Square */}
+                    <g transform="translate(144, 0)">
+                      <rect x="8" y="10" width="44" height="38" />
+                      <circle cx="30" cy="29" r="14" />
+                      {tumbleDryRule === "low" && <circle cx="30" cy="29" r="2.5" fill="#111111" />}
+                      {tumbleDryRule === "normal" && (
+                        <>
+                          <circle cx="25" cy="29" r="2.5" fill="#111111" />
+                          <circle cx="35" cy="29" r="2.5" fill="#111111" />
+                        </>
+                      )}
+                      {tumbleDryRule === "no_tumble" && (
+                        <>
+                          <line x1="6" y1="8" x2="54" y2="50" />
+                          <line x1="54" y1="8" x2="6" y2="50" />
+                        </>
+                      )}
+                    </g>
+                    {/* 4. Iron */}
+                    <g transform="translate(216, 0)">
+                      <path d="M10 46 L52 46 L48 26 L22 26 C12 26 10 36 10 46 Z" />
+                      <path d="M22 26 L26 16 L46 16" />
+                      {ironRule === "low" && <circle cx="32" cy="37" r="2.5" fill="#111111" />}
+                      {ironRule === "medium" && (
+                        <>
+                          <circle cx="27" cy="37" r="2.5" fill="#111111" />
+                          <circle cx="37" cy="37" r="2.5" fill="#111111" />
+                        </>
+                      )}
+                      {ironRule === "high" && (
+                        <>
+                          <circle cx="23" cy="37" r="2.2" fill="#111111" />
+                          <circle cx="32" cy="37" r="2.2" fill="#111111" />
+                          <circle cx="41" cy="37" r="2.2" fill="#111111" />
+                        </>
+                      )}
+                      {ironRule === "no_iron" && (
+                        <>
+                          <line x1="8" y1="12" x2="52" y2="50" />
+                          <line x1="52" y1="12" x2="8" y2="50" />
+                        </>
+                      )}
+                    </g>
+                    {/* 5. Dry Clean Circle */}
+                    <g transform="translate(288, 0)">
+                      <circle cx="30" cy="29" r="19" />
+                      {dryCleanRule === "any" && (
+                        <text x="30" y="35" fontSize="16" fontWeight="800" fill="#111111" stroke="none" textAnchor="middle">P</text>
+                      )}
+                      {dryCleanRule === "no_dry_clean" && (
+                        <>
+                          <line x1="8" y1="10" x2="52" y2="48" />
+                          <line x1="52" y1="10" x2="8" y2="48" />
+                        </>
+                      )}
+                    </g>
+                  </g>
+
+                  <text x="210" y="346" fontSize="12" textAnchor="middle" fill="#444444">
+                    Wash: {washTemp === "hand" ? "Hand Wash" : washTemp === "no_wash" ? "Do Not Wash" : `${washTemp}°C`} · Bleach: {bleachRule.replace("_", " ")} · Dry: {tumbleDryRule.replace("_", " ")}
+                  </text>
+                  <line x1="40" y1="382" x2="380" y2="382" stroke="#111111" strokeWidth="1" />
+                  <text x="210" y="422" fontSize="13" fontWeight="800" textAnchor="middle">{netWeightText}</text>
+                  <text x="210" y="446" fontSize="12" textAnchor="middle">{batchCode}</text>
+                  <text x="210" y="502" fontSize="10.5" fill="#555555" textAnchor="middle">ISO 3758:2023 Textile Care Standard</text>
+                </g>
+              )}
+
+              {/* Draft Watermark (removed automatically when unlocked with 1 credit) */}
+              {showWatermark && (
+                <g opacity="0.16" transform="rotate(-30 210 270)">
+                  <text
+                    x="210"
+                    y="270"
+                    fontSize="38"
+                    fontWeight="900"
+                    fill="#b45309"
+                    textAnchor="middle"
+                    letterSpacing="4"
+                  >
+                    LABELSHELF DRAFT
+                  </text>
+                </g>
+              )}
+            </svg>
+
+            {showWatermark && (
+              <span className="ls-watermark-tag">
+                Draft Proof · 1 credit removes watermark for 300 DPI PDF &amp; SVG
+              </span>
+            )}
+          </div>
+
+          {/* Sheet Imposition Selector */}
+          <div className="ls-card" style={{ padding: 14 }}>
+            <label className="ls-label" htmlFor="ls-sheet-select">
+              300 DPI Print Sheet Imposition (Avery / A-One / Single)
+            </label>
+            <select
+              id="ls-sheet-select"
+              className="ls-select"
+              value={sheetTemplate}
+              onChange={(e) => setSheetTemplate(e.target.value as SheetTemplateId)}
+            >
+              {SHEET_TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name} — {tpl.dimensionsLabel} ({tpl.region})
+                </option>
+              ))}
+            </select>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 14, cursor: "pointer", minHeight: 36 }}>
+              <input
+                type="checkbox"
+                checked={showCutGuides}
+                onChange={(e) => setShowCutGuides(e.target.checked)}
+                style={{ width: 18, height: 18 }}
+              />
+              <span>Draw faint cut guides (for uncut full-sheet sticker paper)</span>
+            </label>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, marginTop: 12 }}>
+              <button
+                type="button"
+                className="ls-btn ls-btn-primary"
+                disabled={busy}
+                onClick={() => handleExportPdf(true)}
+              >
+                {isUnlocked
+                  ? "Download Clean 300 DPI Sheet PDF"
+                  : "Unlock Clean 300 DPI Sheet PDF (1 Credit)"}
+              </button>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-olive"
+                  disabled={busy}
+                  onClick={handleExportSvg}
+                >
+                  Vector SVG
+                </button>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-outline"
+                  disabled={busy}
+                  onClick={() => handleExportPdf(false)}
+                >
+                  Free Draft PDF
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="ls-btn ls-btn-outline"
+                disabled={busy}
+                onClick={handleSaveRecipe}
+              >
+                Save Formula to Library
+              </button>
+            </div>
+
+            {statusMsg && (
+              <div
+                className={`ls-notice ${
+                  statusMsg.type === "ok" ? "ls-notice-ok" : statusMsg.type === "err" ? "ls-notice-err" : ""
+                }`}
+                style={{ marginTop: 10 }}
+              >
+                {statusMsg.text}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

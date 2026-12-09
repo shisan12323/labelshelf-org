@@ -1,0 +1,59 @@
+import type { Metadata } from "next";
+import { PricingClient } from "@/components/PricingClient";
+
+export const metadata: Metadata = {
+  title: "One-Time Credit Packs & Print Sheet Pricing",
+  description:
+    "Simple one-time credit packs that never expire. Unlock clean unwatermarked 300 DPI Avery & A-One sticker sheet PDFs, vector SVGs, and cloud recipe backups on LabelShelf.",
+  alternates: { canonical: "https://labelshelf.org/pricing" },
+  openGraph: {
+    title: "LabelShelf Pricing — One-Time Credit Packs",
+    description: "One-time 300 DPI compliance label export packs starting at $9. No recurring subscriptions.",
+    url: "https://labelshelf.org/pricing",
+    images: [{ url: "/og/pricing.png", width: 1200, height: 630, alt: "LabelShelf One-Time Credit Packs" }],
+  },
+};
+
+export default function PricingPage() {
+  return (
+    <div className="ls-container" style={{ paddingBottom: 48 }}>
+      <section className="ls-hero">
+        <span className="ls-badge">No Subscriptions · Credits Never Expire</span>
+        <h1 className="ls-h1">One-Time Credit Packs for Small-Batch Makers</h1>
+        <p className="ls-subtitle">
+          Nutrition calculations, allergen checks, and draft proofs are always free. Use 1 credit whenever you
+          need an unwatermarked 300 DPI multi-up Avery/A-One PDF sheet or clean vector SVG.
+        </p>
+      </section>
+
+      <div style={{ margin: "20px 0 32px" }}>
+        <PricingClient />
+      </div>
+
+      <section className="ls-section">
+        <div className="ls-card-grid ls-card-grid-2" style={{ alignItems: "center" }}>
+          <figure className="ls-og-figure">
+            <img
+              src="/og/pricing.png"
+              alt="LabelShelf Maker, Kitchen, and Brand one-time credit packs for 300 DPI label printing"
+              width={1200}
+              height={630}
+            />
+            <figcaption className="ls-og-caption">
+              Pay once per batch season — every new account also starts with 10 free welcome credits.
+            </figcaption>
+          </figure>
+          <div className="ls-card">
+            <h2 className="ls-h3">What 1 Credit Unlocks</h2>
+            <ul style={{ paddingLeft: 18, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 8, fontSize: 15 }}>
+              <li>Unwatermarked 300 DPI single label or full multi-up PDF sheet (Avery 5160, 5163, 5164, L7160, A-One 28912).</li>
+              <li>Scalable vector SVG ready for roll-label print houses and waterproof vinyl stock.</li>
+              <li>Full commercial packaging license across US, EU, UK, Canada, and Japan retail shelves.</li>
+              <li>Instant guest checkout or registered studio account sync.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

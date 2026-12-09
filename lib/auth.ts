@@ -1,0 +1,379 @@
+import { cookies } from "next/headers";
+import { getD1, getRuntimeEnvVar } from "./d1";
+
+export const SESSION_COOKIE_NAME = "ls_session";
+export const WELCOME_CREDITS = 10;
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  displayName: string;
+  isGuest: boolean;
+  credits: number;
+}
+
+interface MemoryUserRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  displayName: string;
+  isGuest: boolean;
+  credits: number;
+  createdAt: string;
+}
+
+// Local dev / unbound-D1 fallback store
+const memUsers = new Map<string, MemoryUserRecord>();
+const memUsersByEmail = new Map<string, string>();
+const memLedger: Array<{ id: string; userId: string; delta: number; reason: string; createdAt: string }> = [];
+
+function toHex(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function fromHex(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+export function randomId(prefix: string): string {
+  const arr = new Uint8Array(12);
+  crypto.getRandomValues(arr);
+  return `${prefix}_${toHex(arr)}`;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2_sha256$100000$${toHex(salt)}$${toHex(bits)}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const parts = storedHash.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2_sha256") return false;
+  const iterations = Number(parts[1]) || 100000;
+  const salt = fromHex(parts[2]);
+  const expected = parts[3];
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: salt.buffer as ArrayBuffer, iterations, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return toHex(bits) === expected;
+}
+
+async function getSessionSecret(): Promise<string> {
+  return (await getRuntimeEnvVar("SESSION_SECRET")) || "labelshelf_org_local_hmac_dev_secret_v1";
+}
+
+async function signPayload(payloadB64: string): Promise<string> {
+  const secret = await getSessionSecret();
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64));
+  return toHex(sig);
+}
+
+export async function createSessionToken(userId: string): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30;
+  const payload = btoa(JSON.stringify({ uid: userId, exp }));
+  const sig = await signPayload(payload);
+  return `${payload}.${sig}`;
+}
+
+export async function verifySessionToken(token: string): Promise<{ uid: string; exp: number } | null> {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = await signPayload(payload);
+  if (sig !== expected) return null;
+  try {
+    const parsed = JSON.parse(atob(payload)) as { uid?: string; exp?: number };
+    if (!parsed.uid || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return { uid: parsed.uid, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+export async function setSessionCookie(userId: string): Promise<void> {
+  const token = await createSessionToken(userId);
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
+export async function clearSessionCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export async function getUserById(userId: string): Promise<SessionUser | null> {
+  const db = await getD1();
+  if (db) {
+    const row = await db
+      .prepare("SELECT id, email, display_name, is_guest, credits FROM users WHERE id = ?")
+      .bind(userId)
+      .first<{ id: string; email: string; display_name: string; is_guest: number; credits: number }>();
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name || row.email.split("@")[0],
+      isGuest: Boolean(row.is_guest),
+      credits: Number(row.credits) || 0,
+    };
+  }
+  const u = memUsers.get(userId);
+  if (!u) return null;
+  return {
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    isGuest: u.isGuest,
+    credits: u.credits,
+  };
+}
+
+export async function getCurrentUser(): Promise<SessionUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+  const verified = await verifySessionToken(token);
+  if (!verified) return null;
+  return getUserById(verified.uid);
+}
+
+export async function registerUser(
+  email: string,
+  password: string,
+  displayName?: string,
+  isGuest = false
+): Promise<{ user?: SessionUser; error?: string }> {
+  const normEmail = email.trim().toLowerCase();
+  if (!normEmail || !normEmail.includes("@")) {
+    return { error: "Please enter a valid email address." };
+  }
+  if (!isGuest && password.length < 8) {
+    return { error: "Password must be at least 8 characters." };
+  }
+
+  const userId = randomId("usr");
+  const pwHash = await hashPassword(password);
+  const name = (displayName || normEmail.split("@")[0]).trim().slice(0, 60);
+  const db = await getD1();
+
+  if (db) {
+    const existing = await db
+      .prepare("SELECT id FROM users WHERE email = ?")
+      .bind(normEmail)
+      .first<{ id: string }>();
+    if (existing) {
+      return { error: "An account with this email already exists." };
+    }
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, password_hash, display_name, is_guest, credits) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+      .bind(userId, normEmail, pwHash, name, isGuest ? 1 : 0, WELCOME_CREDITS)
+      .run();
+    await db
+      .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason) VALUES (?, ?, ?, ?)")
+      .bind(randomId("led"), userId, WELCOME_CREDITS, "welcome_bonus")
+      .run();
+  } else {
+    if (memUsersByEmail.has(normEmail)) {
+      return { error: "An account with this email already exists." };
+    }
+    memUsers.set(userId, {
+      id: userId,
+      email: normEmail,
+      passwordHash: pwHash,
+      displayName: name,
+      isGuest,
+      credits: WELCOME_CREDITS,
+      createdAt: new Date().toISOString(),
+    });
+    memUsersByEmail.set(normEmail, userId);
+    memLedger.push({
+      id: randomId("led"),
+      userId,
+      delta: WELCOME_CREDITS,
+      reason: "welcome_bonus",
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  await setSessionCookie(userId);
+  return {
+    user: {
+      id: userId,
+      email: normEmail,
+      displayName: name,
+      isGuest,
+      credits: WELCOME_CREDITS,
+    },
+  };
+}
+
+export async function loginUser(
+  email: string,
+  password: string
+): Promise<{ user?: SessionUser; error?: string }> {
+  const normEmail = email.trim().toLowerCase();
+  const db = await getD1();
+
+  if (db) {
+    const row = await db
+      .prepare("SELECT id, email, password_hash, display_name, is_guest, credits FROM users WHERE email = ?")
+      .bind(normEmail)
+      .first<{
+        id: string;
+        email: string;
+        password_hash: string;
+        display_name: string;
+        is_guest: number;
+        credits: number;
+      }>();
+    if (!row || !(await verifyPassword(password, row.password_hash))) {
+      return { error: "Invalid email or password." };
+    }
+    await setSessionCookie(row.id);
+    return {
+      user: {
+        id: row.id,
+        email: row.email,
+        displayName: row.display_name || row.email.split("@")[0],
+        isGuest: Boolean(row.is_guest),
+        credits: Number(row.credits) || 0,
+      },
+    };
+  }
+
+  const uid = memUsersByEmail.get(normEmail);
+  if (!uid) return { error: "Invalid email or password." };
+  const record = memUsers.get(uid);
+  if (!record || !(await verifyPassword(password, record.passwordHash))) {
+    return { error: "Invalid email or password." };
+  }
+  await setSessionCookie(record.id);
+  return {
+    user: {
+      id: record.id,
+      email: record.email,
+      displayName: record.displayName,
+      isGuest: record.isGuest,
+      credits: record.credits,
+    },
+  };
+}
+
+export async function createGuestAccount(): Promise<SessionUser> {
+  const suffix = randomId("g").slice(2, 10);
+  const guestEmail = `guest-${suffix}@guest.labelshelf.org`;
+  const randomPw = randomId("pw") + randomId("pw");
+  const result = await registerUser(guestEmail, randomPw, `Maker ${suffix.slice(0, 4).toUpperCase()}`, true);
+  if (!result.user) {
+    throw new Error(result.error || "Failed to create guest session");
+  }
+  return result.user;
+}
+
+export async function adjustUserCredits(
+  userId: string,
+  delta: number,
+  reason: string,
+  referenceId = ""
+): Promise<{ ok: boolean; credits: number; error?: string }> {
+  const db = await getD1();
+  if (db) {
+    const row = await db
+      .prepare("SELECT credits FROM users WHERE id = ?")
+      .bind(userId)
+      .first<{ credits: number }>();
+    if (!row) return { ok: false, credits: 0, error: "User not found" };
+    const nextCredits = Number(row.credits) + delta;
+    if (nextCredits < 0) {
+      return { ok: false, credits: Number(row.credits), error: "Insufficient credits" };
+    }
+    await db
+      .prepare("UPDATE users SET credits = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(nextCredits, userId)
+      .run();
+    await db
+      .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason, reference_id) VALUES (?, ?, ?, ?, ?)")
+      .bind(randomId("led"), userId, delta, reason, referenceId)
+      .run();
+    return { ok: true, credits: nextCredits };
+  }
+
+  const u = memUsers.get(userId);
+  if (!u) return { ok: false, credits: 0, error: "User not found" };
+  const nextCredits = u.credits + delta;
+  if (nextCredits < 0) return { ok: false, credits: u.credits, error: "Insufficient credits" };
+  u.credits = nextCredits;
+  memLedger.push({
+    id: randomId("led"),
+    userId,
+    delta,
+    reason,
+    createdAt: new Date().toISOString(),
+  });
+  return { ok: true, credits: nextCredits };
+}
+
+export async function getUserCreditLedger(userId: string) {
+  const db = await getD1();
+  if (db) {
+    const { results } = await db
+      .prepare("SELECT id, delta, reason, reference_id, created_at FROM credit_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 30")
+      .bind(userId)
+      .all<{ id: string; delta: number; reason: string; reference_id: string; created_at: string }>();
+    return results;
+  }
+  return memLedger
+    .filter((l) => l.userId === userId)
+    .slice(-30)
+    .reverse()
+    .map((l) => ({
+      id: l.id,
+      delta: l.delta,
+      reason: l.reason,
+      reference_id: "",
+      created_at: l.createdAt,
+    }));
+}
