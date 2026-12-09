@@ -1,13 +1,12 @@
 import { getD1, getRuntimeEnvVar } from "./d1";
 import { adjustUserCredits, randomId } from "./auth";
 import { CREDIT_PACKS, getCreditPack, type CreditPack } from "./credit-packs";
+import {
+  createAnywayCheckoutSessionOfficial,
+  parseAnywayProductMap,
+} from "./anyway-protocol";
 
 export { CREDIT_PACKS, getCreditPack, type CreditPack };
-
-interface AnywayProductEntry {
-  productId: string;
-  pricingId: string;
-}
 
 export async function createAnywayCheckout(params: {
   userId: string;
@@ -27,23 +26,16 @@ export async function createAnywayCheckout(params: {
       .run();
   }
 
-  const apiKey = await getRuntimeEnvVar("ANYWAY_API_KEY");
+  const apiKey =
+    (await getRuntimeEnvVar("ANYWAY_API_KEY")) ||
+    (await getRuntimeEnvVar("ANYWAY_MERCHANT_API_KEY"));
   const orgId = await getRuntimeEnvVar("ANYWAY_ORG_ID");
   const baseUrl =
     (await getRuntimeEnvVar("ANYWAY_MERCHANT_API_BASE_URL")) || "https://merchant-api-prod.anyway.sh";
   const productMapRaw = await getRuntimeEnvVar("ANYWAY_PRODUCT_MAP");
+  const productEntry = parseAnywayProductMap(productMapRaw)[params.pack.id];
 
-  let productEntry: AnywayProductEntry | undefined;
-  if (productMapRaw) {
-    try {
-      const parsed = JSON.parse(productMapRaw) as Record<string, AnywayProductEntry>;
-      productEntry = parsed[params.pack.id];
-    } catch {
-      productEntry = undefined;
-    }
-  }
-
-  if (!apiKey || !orgId || !productEntry) {
+  if (!apiKey || !orgId || !productEntry?.productId) {
     return {
       orderId,
       mode: "manual_notice",
@@ -52,19 +44,17 @@ export async function createAnywayCheckout(params: {
     };
   }
 
-  const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/v1/checkout/sessions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      "X-Organization-Id": orgId,
-    },
-    body: JSON.stringify({
-      product_id: productEntry.productId,
-      pricing_id: productEntry.pricingId,
-      customer_email: params.userEmail,
-      success_url: `${params.origin}/library?checkout=success&order=${orderId}`,
-      cancel_url: `${params.origin}/pricing?checkout=cancelled`,
+  try {
+    const session = await createAnywayCheckoutSessionOfficial({
+      apiKey,
+      merchantApiBaseUrl: baseUrl,
+      productId: productEntry.productId,
+      amountCents: params.pack.priceCents,
+      currency: "USD",
+      merchantReference: orderId,
+      customerEmail: params.userEmail,
+      successUrl: `${params.origin}/library?checkout=success&order=${orderId}`,
+      cancelUrl: `${params.origin}/pricing?checkout=cancelled`,
       metadata: {
         site: "labelshelf.org",
         order_id: orderId,
@@ -72,50 +62,58 @@ export async function createAnywayCheckout(params: {
         pack_id: params.pack.id,
         credits: String(params.pack.credits),
       },
-    }),
-  });
+    });
 
-  if (!response.ok) {
+    if (db && session.sessionId) {
+      await db
+        .prepare("UPDATE orders SET provider_session_id = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(session.sessionId, orderId)
+        .run();
+    }
+
+    return { checkoutUrl: session.checkoutUrl, orderId, mode: "anyway" };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Payment provider returned a temporary error.";
     return {
       orderId,
       mode: "manual_notice",
-      message: "Payment provider returned a temporary error. Please retry shortly or contact support@labelshelf.org.",
+      message: `${msg} Please retry shortly or contact support@labelshelf.org.`,
     };
   }
-
-  const data = (await response.json()) as { url?: string; checkout_url?: string; id?: string };
-  const checkoutUrl = data.url || data.checkout_url;
-
-  if (db && data.id) {
-    await db
-      .prepare("UPDATE orders SET provider_session_id = ?, updated_at = datetime('now') WHERE id = ?")
-      .bind(data.id, orderId)
-      .run();
-  }
-
-  return { checkoutUrl, orderId, mode: "anyway" };
 }
 
 export async function fulfillOrderByWebhook(params: {
   orderId: string;
-  userId: string;
-  credits: number;
+  userId?: string;
+  credits?: number;
   providerSessionId?: string;
-}): Promise<{ fulfilled: boolean; alreadyDone?: boolean }> {
+}): Promise<{ fulfilled: boolean; alreadyDone?: boolean; notFound?: boolean }> {
   const db = await getD1();
   if (db) {
     const existing = await db
-      .prepare("SELECT status FROM orders WHERE id = ?")
+      .prepare("SELECT id, user_id, credits, status FROM orders WHERE id = ?")
       .bind(params.orderId)
-      .first<{ status: string }>();
-    if (existing?.status === "paid") {
+      .first<{ id: string; user_id: string; credits: number; status: string }>();
+    if (!existing) {
+      if (!params.userId || !params.credits) {
+        return { fulfilled: false, notFound: true };
+      }
+      await adjustUserCredits(params.userId, params.credits, "credit_pack_purchase", params.orderId);
+      return { fulfilled: true };
+    }
+    if (existing.status === "paid") {
       return { fulfilled: false, alreadyDone: true };
     }
     await db
-      .prepare("UPDATE orders SET status = 'paid', provider_session_id = COALESCE(?, provider_session_id), updated_at = datetime('now') WHERE id = ?")
-      .bind(params.providerSessionId || null, params.orderId)
+      .prepare("UPDATE orders SET status = 'paid', provider_session_id = COALESCE(?, provider_session_id), updated_at = datetime('now') WHERE id = ? AND status != 'paid'")
+      .bind(params.providerSessionId || null, existing.id)
       .run();
+    await adjustUserCredits(existing.user_id, existing.credits, "credit_pack_purchase", existing.id);
+    return { fulfilled: true };
   }
-  await adjustUserCredits(params.userId, params.credits, "credit_pack_purchase", params.orderId);
-  return { fulfilled: true };
+  if (params.userId && params.credits) {
+    await adjustUserCredits(params.userId, params.credits, "credit_pack_purchase", params.orderId);
+    return { fulfilled: true };
+  }
+  return { fulfilled: false, notFound: true };
 }
