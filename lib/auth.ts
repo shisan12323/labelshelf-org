@@ -95,32 +95,86 @@ async function signPayload(payloadB64: string): Promise<string> {
   return toHex(sig);
 }
 
-export async function createSessionToken(userId: string): Promise<string> {
+function b64UrlEncode(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function b64UrlDecode(input: string): string {
+  const pad = input.length % 4 === 0 ? "" : "=".repeat(4 - (input.length % 4));
+  const b64 = input.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export interface SessionTokenPayload {
+  uid: string;
+  exp: number;
+  em?: string;
+  dn?: string;
+  g?: boolean;
+  cr?: number;
+}
+
+export async function createSessionToken(
+  userId: string,
+  meta?: { email?: string; displayName?: string; isGuest?: boolean; credits?: number }
+): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30;
-  const payload = btoa(JSON.stringify({ uid: userId, exp }));
+  const payload = b64UrlEncode(
+    JSON.stringify({
+      uid: userId,
+      exp,
+      em: meta?.email,
+      dn: meta?.displayName,
+      g: meta?.isGuest,
+      cr: typeof meta?.credits === "number" ? meta.credits : undefined,
+    })
+  );
   const sig = await signPayload(payload);
   return `${payload}.${sig}`;
 }
 
-export async function verifySessionToken(token: string): Promise<{ uid: string; exp: number } | null> {
+export async function verifySessionToken(token: string): Promise<SessionTokenPayload | null> {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
   const expected = await signPayload(payload);
   if (sig !== expected) return null;
   try {
-    const parsed = JSON.parse(atob(payload)) as { uid?: string; exp?: number };
+    const parsed = JSON.parse(b64UrlDecode(payload)) as {
+      uid?: string;
+      exp?: number;
+      em?: string;
+      dn?: string;
+      g?: boolean;
+      cr?: number;
+    };
     if (!parsed.uid || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return { uid: parsed.uid, exp: parsed.exp };
+    return {
+      uid: parsed.uid,
+      exp: parsed.exp,
+      em: parsed.em,
+      dn: parsed.dn,
+      g: parsed.g,
+      cr: typeof parsed.cr === "number" ? parsed.cr : undefined,
+    };
   } catch {
     return null;
   }
 }
 
-export async function setSessionCookie(userId: string): Promise<void> {
-  const token = await createSessionToken(userId);
+export async function setSessionCookie(
+  userId: string,
+  meta?: { email?: string; displayName?: string; isGuest?: boolean; credits?: number }
+): Promise<void> {
+  const token = await createSessionToken(userId, meta);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -175,7 +229,49 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!token) return null;
   const verified = await verifySessionToken(token);
   if (!verified) return null;
-  return getUserById(verified.uid);
+
+  const db = await getD1();
+  if (db) {
+    return getUserById(verified.uid);
+  }
+
+  // Stateless cross-isolate fallback when Cloudflare D1 is not bound yet
+  let u = memUsers.get(verified.uid);
+  const tokenCredits = typeof verified.cr === "number" ? verified.cr : WELCOME_CREDITS;
+  if (!u) {
+    const fallbackEmail = verified.em || `${verified.uid}@guest.labelshelf.org`;
+    u = {
+      id: verified.uid,
+      email: fallbackEmail,
+      passwordHash: "",
+      displayName: verified.dn || `Maker ${verified.uid.slice(-4).toUpperCase()}`,
+      isGuest: verified.g === false ? false : true,
+      credits: tokenCredits,
+      createdAt: new Date().toISOString(),
+    };
+    memUsers.set(u.id, u);
+    memUsersByEmail.set(u.email, u.id);
+  } else if (typeof verified.cr === "number" && u.credits !== verified.cr) {
+    u.credits = verified.cr;
+  }
+  return {
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    isGuest: u.isGuest,
+    credits: u.credits,
+  };
+}
+
+export async function syncFallbackSessionCredits(user: SessionUser, newCredits: number): Promise<void> {
+  const db = await getD1();
+  if (db) return;
+  await setSessionCookie(user.id, {
+    email: user.email,
+    displayName: user.displayName,
+    isGuest: user.isGuest,
+    credits: newCredits,
+  });
 }
 
 export async function registerUser(
@@ -238,7 +334,12 @@ export async function registerUser(
     });
   }
 
-  await setSessionCookie(userId);
+  await setSessionCookie(userId, {
+    email: normEmail,
+    displayName: name,
+    isGuest,
+    credits: WELCOME_CREDITS,
+  });
   return {
     user: {
       id: userId,
@@ -272,7 +373,12 @@ export async function loginUser(
     if (!row || !(await verifyPassword(password, row.password_hash))) {
       return { error: "Invalid email or password." };
     }
-    await setSessionCookie(row.id);
+    await setSessionCookie(row.id, {
+      email: row.email,
+      displayName: row.display_name || row.email.split("@")[0],
+      isGuest: Boolean(row.is_guest),
+      credits: Number(row.credits) || 0,
+    });
     return {
       user: {
         id: row.id,
@@ -290,7 +396,12 @@ export async function loginUser(
   if (!record || !(await verifyPassword(password, record.passwordHash))) {
     return { error: "Invalid email or password." };
   }
-  await setSessionCookie(record.id);
+  await setSessionCookie(record.id, {
+    email: record.email,
+    displayName: record.displayName,
+    isGuest: record.isGuest,
+    credits: record.credits,
+  });
   return {
     user: {
       id: record.id,
