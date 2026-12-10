@@ -363,6 +363,11 @@ PRESET_SPECS = [
     ("avery-l7160-a4-eu-label-sheet", "Avery L7160 · 21-Up A4", "Avery L7160 A4 EU Label Sheet", "Millimeter-exact 3 x 7 ISO A4 grid (63.5 x 38.1 mm).", "sheet", ("Avery L7160 (21-Up A4)", 3, 7, "63.5 x 38.1 mm · ISO A4")),
     ("a-one-28912-japan-label-sheet", "A-One 28912 · 12-Up A4", "A-One 28912 Japan Label Sheet", "Exact 2 x 6 Japanese A4 grid (86.4 x 42.3 mm) at 300 DPI.", "sheet", ("A-One 28912 (12-Up A4)", 2, 6, "86.4 x 42.3 mm · A4 JP")),
     ("allergen-bolding-ingredient-checker", "US Big-9 · EU-14 · JP 28", "Allergen Bolding Checker", "Descending-weight sort + cross-border allergen audit.", "eu", ("1980 kJ / 473 kcal", "0.62 g", "ALMOND, SESAME, SOY")),
+    ("canada-fop-nutrition-symbol-generator", "CA · Mandatory Jan 2026", "Canada FOP Nutrition Symbol", "CFIA >=15% DV High-In magnifying glass & EN/FR panel.", "fda", ("175", "HIGH IN SUGARS/SAT FAT")),
+    ("eu-2026-cosmetic-fragrance-allergen-label", "EU 2023/1545 · July 2026", "EU 2026 Cosmetic Allergen INCI", "80+ fragrance allergens (>0.001% leave-on) & PAO 12M.", "cosmetics", ("12M", "Neroli Botanical Oil")),
+    ("australia-fsanz-nutrition-panel-maker", "AU / NZ · FSANZ & PEAL", "Australia FSANZ Nutrition Panel", "Per Serving & Per 100g kJ energy with PEAL bold allergens.", "eu", ("1860 kJ / 445 kcal", "0.42 g", "ALMONDS, GLUTEN")),
+    ("amazon-fba-fnsku-product-label-sheet", "Amazon FBA · Avery 5160", "Amazon FBA 30-Up Label Sheet", "2.625 x 1 in US Letter compliance, lot & EXP stickers.", "sheet", ("Avery 5160 FBA (30-Up)", 3, 8, "FBA Lot & Compliance 300 DPI")),
+    ("eu-clp-2026-reed-diffuser-ufi-label", "EU CLP 2026 · UFI & GHS", "EU CLP Reed Diffuser Label", "GHS02/07/09 red diamonds, 16-char UFI & EUH208 on A4.", "clp", ("100ml Diffuser CLP 2026",)),
 ]
 
 

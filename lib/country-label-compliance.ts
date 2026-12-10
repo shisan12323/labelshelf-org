@@ -91,6 +91,25 @@ export function getLabelComplianceProfile(preset: LabelPreset): LabelComplianceP
     };
   }
 
+  if (s === "australia-fsanz-nutrition-panel-maker") {
+    return {
+      jurisdiction: "Australia & New Zealand (AU / NZ) — FSANZ",
+      statuteBadge: "FSANZ Code Standard 1.2.8 · Schedule 12 NIP · PEAL",
+      heading: "Australia & New Zealand FSANZ Nutrition Information Panel & PEAL Rules",
+      summary:
+        "Packaged foods sold in Australia and New Zealand must comply with FSANZ Food Standards Code Standard 1.2.8 (Nutrition Information Panel with mandatory kilojoules kJ, Quantity per Serving & Quantity per 100g) and Plain English Allergen Labelling (PEAL) bold declarations.",
+      mandatoryRules: [
+        { tag: "kJ Energy", title: "Mandatory Kilojoules (kJ) Dual Columns", detail: "Lists Energy (kJ), Protein, Fat, Saturated Fat, Carbohydrate, Sugars, and Sodium (mg) per serving and per 100g." },
+        { tag: "PEAL Bold", title: "Plain English Allergen Labelling", detail: "Bold standardized allergen names inside the descending ingredient list plus a separate bold 'Contains:' summary statement." },
+        { tag: "CoOL / Lot", title: "Country of Origin & Date Marking", detail: "Reserve panel space for Australian Country of Origin bar chart, Best Before / Use By date, and AU/NZ supplier address." },
+        { tag: "300 DPI A4", title: "Crisp A4 Label Sheet Geometry", detail: "Exports 300 DPI vector SVG and A4 Avery L7160 sheets ready for commercial Australian print houses." },
+      ],
+      typographyPrintSpec: "Australian A4 Avery L7160 / custom die-cut · Clear bold PEAL typography · 300 DPI PDF/SVG.",
+      databaseAttribution: "USDA FoodData Central / BLS 4.0 reference composition aligned with FSANZ Nutrient Panel Calculator conventions.",
+      legalBoundary: "Verify final Country of Origin standard marks (ACCC) and PEAL declarations against supplier Product Information Forms (PIFs).",
+    };
+  }
+
   if (j === "eu" || s === "eu-lmiv-nutrition-table-generator" || s === "german-naehrwerttabelle-bls-rechner" || s === "olive-oil-bottle-label-eu" || s === "avery-l7160-a4-eu-label-sheet") {
     return {
       jurisdiction: "European Union & Germany (EU / DE) — LMIV",
