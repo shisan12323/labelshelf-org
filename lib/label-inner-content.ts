@@ -1,7 +1,7 @@
 import type { LabelPreset } from "@/lib/label-presets";
 
 export interface LabelRichContent {
-  layoutVariant: 0 | 1 | 2;
+  layoutVariant: 0 | 1 | 2 | 3 | 4;
   coreKeyword: string;
   subPhrase: string;
   longtailPhrase: string;
@@ -268,7 +268,7 @@ const CAT_PROFILES: Record<
 export function getLabelRichContent(preset: LabelPreset, index: number): LabelRichContent {
   const coreKeyword = preset.h1.split("—")[0].split("(")[0].trim();
   const profile = CAT_PROFILES[preset.category];
-  const layoutVariant = (index % 3) as 0 | 1 | 2;
+  const layoutVariant = (index % 5) as 0 | 1 | 2 | 3 | 4;
   const jurisMap: Record<string, string> = {
     fda: "US FDA 2020 (21 CFR 101)",
     eu: "EU LMIV 1169/2011 (Big-7)",

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { I18N_DICT, isValidLocale, type Locale } from "@/lib/i18n";
+import {
+  HOME_HREFLANG_LANGUAGES,
+  I18N_DICT,
+  isValidLocale,
+  NON_EN_LOCALES,
+} from "@/lib/i18n";
 import { HomeLandingView } from "@/components/HomeLandingView";
-
-const NON_EN_LOCALES: Exclude<Locale, "en">[] = ["de", "fr", "ja", "es", "pt"];
 
 export function generateStaticParams() {
   return NON_EN_LOCALES.map((locale) => ({ locale }));
@@ -22,14 +25,7 @@ export async function generateMetadata({
     description: dict.metaDescription,
     alternates: {
       canonical: `https://labelshelf.org/${locale}`,
-      languages: {
-        en: "https://labelshelf.org/",
-        de: "https://labelshelf.org/de",
-        fr: "https://labelshelf.org/fr",
-        ja: "https://labelshelf.org/ja",
-        es: "https://labelshelf.org/es",
-        pt: "https://labelshelf.org/pt",
-      },
+      languages: HOME_HREFLANG_LANGUAGES,
     },
     openGraph: {
       title: dict.metaTitle,

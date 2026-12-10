@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EU_LOCALIZED_PAGES } from "@/lib/eu-localized-labels";
 
 export function SiteFooter() {
   return (
@@ -53,6 +54,17 @@ export function SiteFooter() {
               <li><Link href="/refund-policy">Refund Policy</Link></li>
               <li><Link href="/cookie-policy">Cookie Policy</Link></li>
             </ul>
+          </div>
+        </div>
+
+        <div className="ls-footer-eu-band">
+          <h4 style={{ marginBottom: 4 }}>Europe &amp; Nordic (EU 1169/2011 Native Calculators)</h4>
+          <div className="ls-footer-eu-links">
+            {EU_LOCALIZED_PAGES.map((p) => (
+              <Link key={p.locale} href={`/${p.locale}/${p.slug}`}>
+                {p.footerLinkLabel}
+              </Link>
+            ))}
           </div>
         </div>
 

@@ -1,3 +1,5 @@
+import { EU_LOCALIZED_PAGES } from "@/lib/eu-localized-labels";
+import { LOCALE_LABELS, NON_EN_LOCALES } from "@/lib/i18n";
 import { LABEL_PRESETS } from "@/lib/label-presets";
 
 export function GET() {
@@ -12,12 +14,16 @@ export function GET() {
     "- [About & Nutrition Data Sources](https://labelshelf.org/about): USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT attribution.",
     "- [Contact](https://labelshelf.org/contact): support@labelshelf.org",
     "",
-    "## Localized Landing Pages",
-    "- [Deutsch](https://labelshelf.org/de)",
-    "- [Français](https://labelshelf.org/fr)",
-    "- [日本語](https://labelshelf.org/ja)",
-    "- [Español](https://labelshelf.org/es)",
-    "- [Português](https://labelshelf.org/pt)",
+    "## Localized Landing Pages (13 Locales)",
+    "- [English](https://labelshelf.org/)",
+    ...NON_EN_LOCALES.map(
+      (loc) => `- [${LOCALE_LABELS[loc].native} (${LOCALE_LABELS[loc].code})](https://labelshelf.org/${loc})`
+    ),
+    "",
+    "## Europe & Nordic Native EU 1169/2011 Calculators (10 Languages)",
+    ...EU_LOCALIZED_PAGES.map(
+      (p) => `- [${p.countryNative} — ${p.h1}](https://labelshelf.org/${p.locale}/${p.slug}): ${p.subtitle}`
+    ),
     "",
     "## 28 Compliance Label Templates",
     ...LABEL_PRESETS.map((p) => `- [${p.h1}](https://labelshelf.org/labels/${p.slug}): ${p.subtitle}`),

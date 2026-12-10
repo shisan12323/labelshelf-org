@@ -50,19 +50,22 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
     (p): p is (typeof LABEL_PRESETS)[number] => Boolean(p)
   );
 
-  const initialJurisdiction =
-    locale === "de" || locale === "fr" || locale === "es" || locale === "pt"
-      ? "eu"
-      : locale === "ja"
-      ? "jp"
-      : "fda";
+  const isEuLocale =
+    locale === "de" ||
+    locale === "fr" ||
+    locale === "es" ||
+    locale === "pt" ||
+    locale === "pl" ||
+    locale === "nl" ||
+    locale === "it" ||
+    locale === "sv" ||
+    locale === "nb" ||
+    locale === "da" ||
+    locale === "fi";
 
-  const initialSheet =
-    locale === "ja"
-      ? "aone-28912"
-      : locale === "de" || locale === "fr" || locale === "es" || locale === "pt"
-      ? "avery-l7160"
-      : "avery-5163";
+  const initialJurisdiction = isEuLocale ? "eu" : locale === "ja" ? "jp" : "fda";
+
+  const initialSheet = locale === "ja" ? "aone-28912" : isEuLocale ? "avery-l7160" : "avery-5163";
 
   const softwareJsonLd = {
     "@context": "https://schema.org",
@@ -94,9 +97,13 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
       <div className="ls-hero-band">
         <div className="ls-container">
           <section className="ls-hero" style={{ textAlign: "center" }}>
-            <h1 className="ls-h1" style={{ margin: "0 auto 10px" }}>Compliance Nutrition &amp; Product Labels</h1>
+            <h1 className="ls-h1" style={{ margin: "0 auto 10px" }}>
+              {locale === "en" ? "Compliance Nutrition & Product Labels" : dict.heroH1}
+            </h1>
             <p className="ls-subtitle" style={{ margin: "0 auto" }}>
-              Auto-calculate FDA, EU LMIV, and Japan nutrition facts, bold allergens, and export 300 DPI print sheets.
+              {locale === "en"
+                ? "Auto-calculate FDA, EU LMIV, and Japan nutrition facts, bold allergens, and export 300 DPI print sheets."
+                : dict.heroSubtitle}
             </p>
           </section>
 

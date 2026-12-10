@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { I18N_DICT } from "@/lib/i18n";
+import { HOME_HREFLANG_LANGUAGES, I18N_DICT } from "@/lib/i18n";
 import { HomeLandingView } from "@/components/HomeLandingView";
 
 export const metadata: Metadata = {
@@ -7,14 +7,7 @@ export const metadata: Metadata = {
   description: I18N_DICT.en.metaDescription,
   alternates: {
     canonical: "https://labelshelf.org/",
-    languages: {
-      en: "https://labelshelf.org/",
-      de: "https://labelshelf.org/de",
-      fr: "https://labelshelf.org/fr",
-      ja: "https://labelshelf.org/ja",
-      es: "https://labelshelf.org/es",
-      pt: "https://labelshelf.org/pt",
-    },
+    languages: HOME_HREFLANG_LANGUAGES,
   },
   openGraph: {
     title: I18N_DICT.en.metaTitle,
