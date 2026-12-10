@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
 import { LabelStudio } from "@/components/LabelStudio";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
+import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
 import { getLabelRichContent } from "@/lib/label-inner-content";
 import { getPresetBySlug, getRelatedPresets, LABEL_PRESETS } from "@/lib/label-presets";
 
@@ -51,6 +52,7 @@ export default async function LabelPresetPage({
   if (!preset) notFound();
 
   const rich = getLabelRichContent(preset, Math.max(0, presetIndex));
+  const compliance = getLabelComplianceProfile(preset);
   const related = getRelatedPresets(slug, 6);
   const pageUrl = `https://labelshelf.org/labels/${preset.slug}`;
 
@@ -288,6 +290,45 @@ export default async function LabelPresetPage({
       />
 
       {orderedCoreSections}
+
+      {/* Jurisdiction Statutory Labeling & Print Compliance Matrix */}
+      <section className="ls-section">
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
+          <h2 className="ls-h2" style={{ margin: 0 }}>{compliance.heading}</h2>
+          <span className="ls-badge">{compliance.statuteBadge}</span>
+        </div>
+        <p style={{ color: "var(--ls-ink-muted)", fontSize: 15, lineHeight: 1.65, maxWidth: 860, margin: "0 0 18px" }}>
+          {compliance.summary}
+        </p>
+        <div className="ls-card-grid ls-card-grid-2" style={{ gap: 16 }}>
+          {compliance.mandatoryRules.map((rule) => (
+            <article key={rule.tag} className="ls-card" style={{ borderLeft: "4px solid #3f6212", padding: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 6, background: "#f7fee7", color: "#3f6212", fontFamily: "monospace" }}>
+                  {rule.tag}
+                </span>
+                <h3 className="ls-h3" style={{ margin: 0, fontSize: 15.5 }}>{rule.title}</h3>
+              </div>
+              <p style={{ margin: 0, fontSize: 13.8, color: "var(--ls-ink-muted)", lineHeight: 1.55 }}>{rule.detail}</p>
+            </article>
+          ))}
+        </div>
+        <div className="ls-card-grid ls-card-grid-3" style={{ marginTop: 16, gap: 14 }}>
+          <div className="ls-card" style={{ background: "#faf7f2", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#78716c" }}>Jurisdiction &amp; Print Spec</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ls-ink)", marginTop: 4 }}>{compliance.jurisdiction}</div>
+            <div style={{ fontSize: 13, color: "var(--ls-ink-muted)", marginTop: 4, lineHeight: 1.5 }}>{compliance.typographyPrintSpec}</div>
+          </div>
+          <div className="ls-card" style={{ background: "#faf7f2", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#78716c" }}>Reference Data Attribution</div>
+            <div style={{ fontSize: 13.5, color: "var(--ls-ink)", marginTop: 4, lineHeight: 1.5 }}>{compliance.databaseAttribution}</div>
+          </div>
+          <div className="ls-card" style={{ background: "#fffbeb", borderColor: "#fde68a", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#92400e" }}>Statutory Responsibility Boundary</div>
+            <div style={{ fontSize: 13.5, color: "#78350f", marginTop: 4, lineHeight: 1.5 }}>{compliance.legalBoundary}</div>
+          </div>
+        </div>
+      </section>
 
       {/* Capabilities vs Honest Boundaries */}
       <section className="ls-section">

@@ -89,6 +89,7 @@ export interface ComputedNutrition {
     proteinG: number;
     sodiumMg: number;
     saltG: number;
+    jpSaltG: number;
     vitaminDMcg: number;
     calciumMg: number;
     ironMg: number;
@@ -108,6 +109,7 @@ export interface ComputedNutrition {
     proteinG: number;
     sodiumMg: number;
     saltG: number;
+    jpSaltG: number;
     vitaminDMcg: number;
     calciumMg: number;
     ironMg: number;
@@ -511,6 +513,7 @@ export function calculateNutrition(
     proteinG: r1(totals.proteinG * scale100),
     sodiumMg: r0(totals.sodiumMg * scale100),
     saltG: r2(totals.saltG * scale100),
+    jpSaltG: r2(((totals.sodiumMg * scale100) * 2.54) / 1000),
     vitaminDMcg: r1(totals.vitaminDMcg * scale100),
     calciumMg: r0(totals.calciumMg * scale100),
     ironMg: r1(totals.ironMg * scale100),
@@ -531,6 +534,7 @@ export function calculateNutrition(
     proteinG: r1(totals.proteinG * scaleServing),
     sodiumMg: r0(totals.sodiumMg * scaleServing),
     saltG: r2(totals.saltG * scaleServing),
+    jpSaltG: r2(((totals.sodiumMg * scaleServing) * 2.54) / 1000),
     vitaminDMcg: r1(totals.vitaminDMcg * scaleServing),
     calciumMg: r0(totals.calciumMg * scaleServing),
     ironMg: r1(totals.ironMg * scaleServing),

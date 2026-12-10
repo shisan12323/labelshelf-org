@@ -1296,7 +1296,7 @@ export function LabelStudio({
                     ["たんぱく質 (Protein)", `${nutrition.per100g.proteinG} g`, `${nutrition.perServing.proteinG} g`],
                     ["脂質 (Fat)", `${nutrition.per100g.fatG} g`, `${nutrition.perServing.fatG} g`],
                     ["炭水化物 (Carbs)", `${nutrition.per100g.carbsG} g`, `${nutrition.perServing.carbsG} g`],
-                    ["食塩相当量 (Salt Eq.)", `${nutrition.per100g.saltG} g`, `${nutrition.perServing.saltG} g`],
+                    ["食塩相当量 (Na×2.54)", `${nutrition.per100g.jpSaltG} g`, `${nutrition.perServing.jpSaltG} g`],
                   ].map(([k, p100, pServ], i) => {
                     const y = 254 + i * 33;
                     return (
