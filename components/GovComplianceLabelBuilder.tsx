@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, ShieldCheck } from "lucide-react";
+import { renderDppQrGroupSvg } from "@/lib/dpp-qr";
 
 function escXml(s: string): string {
   return String(s || "")
@@ -59,6 +60,18 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   const [cShowCe, setCShowCe] = useState(true);
   const [cShowUkca, setCShowUkca] = useState(true);
   const [cShowWeee, setCShowWeee] = useState(true);
+
+  // Italy CONAI Environmental Packaging state
+  const [conaiBrand, setConaiBrand] = useState("RACCOLTA DIFFERENZIATA · ITALIA (D.Lgs. 116/2020)");
+  const [conaiSelected, setConaiSelected] = useState<string[]>(["PAP21", "LDPE4", "GL70"]);
+
+  // EU PPWR / ESPR Digital Product Passport (DPP) QR state
+  const [dppCategory, setDppCategory] = useState<"battery" | "textile" | "electronics" | "packaging">("battery");
+  const [dppProduct, setDppProduct] = useState("LFP-48V-100Ah Industrial Battery Pack");
+  const [dppGtin, setDppGtin] = useState("04012345678901");
+  const [dppSerial, setDppSerial] = useState("EU27-B004819");
+  const [dppResolver, setDppResolver] = useState("https://id.gs1.org/01/04012345678901/21/EU27-B004819");
+  const [dppRecycled, setDppRecycled] = useState("35% Post-Consumer Recycled · PAP 20");
 
   if (slug === "eu-gpsr-product-safety-label-maker") {
     const warnObj = GPSR_WARNINGS[gLang] || GPSR_WARNINGS.en;
@@ -326,6 +339,214 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
           </div>
           <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="270"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "italy-conai-environmental-packaging-label") {
+    const CONAI_ITEMS: Array<{ id: string; code: string; part: string; stream: string; color: string; bg: string }> = [
+      { id: "PAP21", code: "PAP 21", part: "Astuccio / Scatola", stream: "CARTA", color: "#1d4ed8", bg: "#dbeafe" },
+      { id: "PAP20", code: "PAP 20", part: "Cartone ondulato", stream: "CARTA", color: "#1d4ed8", bg: "#dbeafe" },
+      { id: "LDPE4", code: "LDPE 4", part: "Sacchetto / Pellicola", stream: "PLASTICA", color: "#b45309", bg: "#fef3c7" },
+      { id: "PET1", code: "PET 1", part: "Bottiglia / Vaschetta", stream: "PLASTICA", color: "#b45309", bg: "#fef3c7" },
+      { id: "PP5", code: "PP 5", part: "Tappo / Coperchio", stream: "PLASTICA", color: "#b45309", bg: "#fef3c7" },
+      { id: "GL70", code: "GL 70", part: "Vasetto vetro chiaro", stream: "VETRO", color: "#047857", bg: "#d1fae5" },
+      { id: "ALU41", code: "ALU 41", part: "Lattina / Foglio", stream: "METALLI", color: "#475569", bg: "#e2e8f0" },
+      { id: "FE40", code: "FE 40", part: "Barattolo acciaio", stream: "METALLI", color: "#475569", bg: "#e2e8f0" },
+    ];
+    const active = CONAI_ITEMS.filter((i) => conaiSelected.includes(i.id)).slice(0, 4);
+    const displayItems = active.length > 0 ? active : [CONAI_ITEMS[0]];
+    const toggleConai = (id: string) => {
+      setConaiSelected((prev) =>
+        prev.includes(id)
+          ? prev.length > 1
+            ? prev.filter((x) => x !== id)
+            : prev
+          : [...prev.slice(-3), id]
+      );
+    };
+
+    const cardW = Math.floor(592 / displayItems.length) - 8;
+    const cardsSvg = displayItems
+      .map((item, idx) => {
+        const cx = 24 + idx * (cardW + 10);
+        return `<g>
+  <rect x="${cx}" y="76" width="${cardW}" height="156" rx="10" fill="${item.bg}" stroke="${item.color}" stroke-width="2.5"/>
+  <text x="${cx + cardW / 2}" y="106" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">${escXml(item.part)}</text>
+  <rect x="${cx + 12}" y="120" width="${cardW - 24}" height="46" rx="8" fill="#ffffff" stroke="${item.color}" stroke-width="2"/>
+  <text x="${cx + cardW / 2}" y="150" text-anchor="middle" fill="${item.color}" font-family="Arial, sans-serif" font-size="22" font-weight="900">${escXml(item.code)}</text>
+  <text x="${cx + cardW / 2}" y="192" text-anchor="middle" fill="#334155" font-family="Arial, sans-serif" font-size="11" font-weight="700">RACCOLTA</text>
+  <text x="${cx + cardW / 2}" y="214" text-anchor="middle" fill="${item.color}" font-family="Arial, sans-serif" font-size="16" font-weight="900">${escXml(item.stream)}</text>
+</g>`;
+      })
+      .join("");
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" width="640" height="310">
+  <rect width="640" height="310" rx="14" fill="#ffffff" stroke="#065f46" stroke-width="4"/>
+  <rect x="0" y="0" width="214" height="8" fill="#059669"/>
+  <rect x="214" y="0" width="212" height="8" fill="#f8fafc"/>
+  <rect x="426" y="0" width="214" height="8" fill="#dc2626"/>
+  <rect x="0" y="8" width="640" height="48" fill="#064e3b"/>
+  <text x="24" y="39" fill="#ffffff" font-family="Arial, sans-serif" font-size="17" font-weight="800">${escXml(conaiBrand.slice(0, 56))}</text>
+  ${cardsSvg}
+  <rect x="24" y="248" width="592" height="42" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="320" y="274" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="14" font-weight="700">Verifica le disposizioni del tuo Comune · Decisione 97/129/CE (CONAI)</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #022c22 0%, #065f46 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(52,211,153,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(16,185,129,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#a7f3d0", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Italy CONAI · D.Lgs. 116/2020 Multi-Component Packaging Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live Italy CONAI Environmental Packaging Label Generator (PAP 21 / LDPE 4 / GL 70)</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#a7f3d0", display: "grid", gap: 4 }}>
+              <span>Header Banner Text (Italian)</span>
+              <input value={conaiBrand} onChange={(e) => setConaiBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #10b981", background: "#022c22", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ fontSize: 12, color: "#a7f3d0", fontWeight: 700 }}>
+              <span>Select up to 4 Packaging Components (Decision 97/129/EC):</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
+              {CONAI_ITEMS.map((item) => {
+                const on = conaiSelected.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleConai(item.id)}
+                    style={{
+                      padding: "7px 9px",
+                      borderRadius: 8,
+                      border: on ? "2px solid #34d399" : "1px solid #334155",
+                      background: on ? "rgba(16,185,129,0.28)" : "#0f172a",
+                      color: "#fff",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span>{item.code} · {item.stream}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" onClick={() => downloadSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <Download size={15} aria-hidden="true" />
+              <span>Download CONAI Packaging Label SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="310"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "eu-ppwr-dpp-digital-product-passport-label") {
+    const CAT_LABELS: Record<typeof dppCategory, { badge: string; reg: string }> = {
+      battery: { badge: "EU BATTERY PASSPORT · MANDATORY FEB 2027", reg: "Reg. (EU) 2023/1542 · ESPR DPP" },
+      textile: { badge: "EU TEXTILE DPP · ESPR ECO-DESIGN", reg: "Reg. (EU) 2024/1781 · Textile Passport" },
+      electronics: { badge: "EU ELECTRONICS DPP · REPAIRABILITY & WEEE", reg: "Reg. (EU) 2024/1781 · ESPR DPP" },
+      packaging: { badge: "EU PPWR PACKAGING · APPLICABLE AUG 2026", reg: "Reg. (EU) 2025/40 · PPWR Sorting" },
+    };
+    const catInfo = CAT_LABELS[dppCategory];
+    const cleanGtin = dppGtin.replace(/[^0-9]/g, "").slice(0, 14) || "04012345678901";
+    const qrUrl = (dppResolver || `https://id.gs1.org/01/${cleanGtin}/21/${dppSerial}`).trim();
+    const qrGroup = renderDppQrGroupSvg(qrUrl, 456, 78, 162);
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280">
+  <rect width="640" height="280" rx="14" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+  <rect x="0" y="0" width="640" height="54" rx="12" fill="#0f3d5e"/>
+  <text x="24" y="34" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="800">${escXml(catInfo.badge)}</text>
+  <text x="24" y="88" fill="#0f172a" font-family="Arial, sans-serif" font-size="19" font-weight="800">${escXml(dppProduct.slice(0, 38))}</text>
+  <text x="24" y="114" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="700">${escXml(catInfo.reg)}</text>
+  <line x1="24" y1="128" x2="436" y2="128" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="152" fill="#334155" font-family="Courier New, monospace" font-size="13" font-weight="700">GTIN (01): ${escXml(cleanGtin)}</text>
+  <text x="24" y="174" fill="#334155" font-family="Courier New, monospace" font-size="13" font-weight="700">SERIAL (21): ${escXml(dppSerial.slice(0, 26))}</text>
+  <rect x="24" y="192" width="412" height="62" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="36" y="214" fill="#115e59" font-family="Arial, sans-serif" font-size="12" font-weight="800">PPWR PACKAGING &amp; CIRCULARITY DISCLOSURE:</text>
+  <text x="36" y="236" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="600">${escXml(dppRecycled.slice(0, 50))}</text>
+  ${qrGroup}
+  <text x="537" y="258" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="11.5" font-weight="800">SCAN FOR EU DPP</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #082f49 0%, #115e59 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(20,184,166,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#99f6e4", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>EU PPWR (2025/40) &amp; ESPR DPP · Live Scannable GS1 Digital Link QR Engine</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live EU Digital Product Passport (DPP) &amp; PPWR QR Label Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {(["battery", "textile", "electronics", "packaging"] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setDppCategory(cat)}
+                  style={{ padding: "6px 10px", borderRadius: 8, border: dppCategory === cat ? "2px solid #2dd4bf" : "1px solid #334155", background: dppCategory === cat ? "#0f766e" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", textTransform: "capitalize" }}
+                >
+                  <span>{cat}</span>
+                </button>
+              ))}
+            </div>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+              <span>Product Name / Model</span>
+              <input value={dppProduct} onChange={(e) => setDppProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+                <span>GTIN-14</span>
+                <input
+                  value={dppGtin}
+                  onChange={(e) => {
+                    const g = e.target.value;
+                    setDppGtin(g);
+                    setDppResolver(`https://id.gs1.org/01/${g.replace(/[^0-9]/g, "")}/21/${dppSerial}`);
+                  }}
+                  style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }}
+                />
+              </label>
+              <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+                <span>Serial / Batch (AI 21)</span>
+                <input
+                  value={dppSerial}
+                  onChange={(e) => {
+                    const s = e.target.value;
+                    setDppSerial(s);
+                    setDppResolver(`https://id.gs1.org/01/${cleanGtin}/21/${s}`);
+                  }}
+                  style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }}
+                />
+              </label>
+            </div>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+              <span>DPP QR URL (GS1 Digital Link or Custom Resolver)</span>
+              <input value={dppResolver} onChange={(e) => setDppResolver(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 13 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+              <span>PPWR Recycled Content &amp; Packaging Code</span>
+              <input value={dppRecycled} onChange={(e) => setDppRecycled(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 13 }} />
+            </label>
+            <button type="button" onClick={() => downloadSvg(svg, `eu-dpp-ppwr-${dppCategory}-${cleanGtin}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <Download size={15} aria-hidden="true" />
+              <span>Download Scannable EU DPP / PPWR SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="280"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
       </section>
