@@ -1,0 +1,336 @@
+"use client";
+
+import { useState } from "react";
+import { Download, ShieldCheck } from "lucide-react";
+
+function escXml(s: string): string {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function downloadSvg(svg: string, filename: string) {
+  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = u;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1200);
+}
+
+const GPSR_WARNINGS: Record<string, { label: string; text: string }> = {
+  en: { label: "English (EN)", text: "WARNING: Keep out of reach of small children. Inspect before use and follow manual." },
+  de: { label: "Deutsch (DE)", text: "ACHTUNG: Außerhalb der Reichweite von Kleinkindern aufbewahren. Anleitung beachten." },
+  fr: { label: "Français (FR)", text: "AVERTISSEMENT : Tenir hors de portée des jeunes enfants. Lire la notice avant utilisation." },
+  es: { label: "Español (ES)", text: "ADVERTENCIA: Mantener fuera del alcance de los niños pequeños. Leer instrucciones." },
+  it: { label: "Italiano (IT)", text: "AVVERTENZA: Tenere fuori dalla portata dei bambini piccoli. Leggere le istruzioni." },
+  pl: { label: "Polski (PL)", text: "OSTRZEŻENIE: Przechowywać poza zasięgiem małych dzieci. Zapoznaj się z instrukcją." },
+};
+
+export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
+  // GPSR state
+  const [gProduct, setGProduct] = useState("Smart Desk Lamp Pro — Model SL-2026");
+  const [gBatch, setGBatch] = useState("BATCH: EU-2612-084 · S/N 884201");
+  const [gMfg, setGMfg] = useState("Shenzhen Lumina Tech Co., Ltd. · Nanshan, Shenzhen 518000, CN");
+  const [gEurp, setGEurp] = useState("EU RP: Apex Compliance GmbH · Friedrichstr. 118, 10117 Berlin, DE · epr@apex-eu.example");
+  const [gLang, setGLang] = useState<string>("en");
+
+  // OSHA GHS state
+  const [oChem, setOChem] = useState("ISOPROPYL ALCOHOL 70% (IPA)");
+  const [oCas, setOCas] = useState("CAS 67-63-0 · Workplace Secondary Container");
+  const [oSignal, setOSignal] = useState<"DANGER" | "WARNING">("DANGER");
+  const [oFlammable, setOFlammable] = useState(true);
+  const [oIrritant, setOIrritant] = useState(true);
+  const [oCorrosive, setOCorrosive] = useState(false);
+  const [oHazard, setOHazard] = useState("H225: Highly flammable liquid & vapor. H319: Causes serious eye irritation. Keep away from sparks/open flames.");
+
+  // France EPR Triman state
+  const [tBrand, setTBrand] = useState("Maison Nordique · Packaging Stream");
+  const [tIdu, setTIdu] = useState("IDU CITEO: FR248910_01ABCD");
+  const [tStream, setTStream] = useState<"emballage" | "textile" | "papier">("emballage");
+
+  // CE / UKCA Nameplate state
+  const [cModel, setCModel] = useState("Model: NRD-400W · Input: 220-240V~ 50/60Hz 400W");
+  const [cMfg, setCMfg] = useState("Nordic Electronics GmbH · Berlin, DE · Made in Germany");
+  const [cShowCe, setCShowCe] = useState(true);
+  const [cShowUkca, setCShowUkca] = useState(true);
+  const [cShowWeee, setCShowWeee] = useState(true);
+
+  if (slug === "eu-gpsr-product-safety-label-maker") {
+    const warnObj = GPSR_WARNINGS[gLang] || GPSR_WARNINGS.en;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <rect width="640" height="360" rx="14" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+  <rect x="0" y="0" width="640" height="54" rx="12" fill="#0f172a"/>
+  <text x="24" y="34" fill="#ffffff" font-family="Arial, sans-serif" font-size="18" font-weight="700">EU GPSR (Reg. 2023/988) · PRODUCT SAFETY &amp; TRACEABILITY LABEL</text>
+  <text x="24" y="88" fill="#0f172a" font-family="Arial, sans-serif" font-size="21" font-weight="800">${escXml(gProduct.slice(0, 52))}</text>
+  <text x="24" y="114" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(gBatch.slice(0, 62))}</text>
+  <line x1="24" y1="130" x2="616" y2="130" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="156" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">MANUFACTURER:</text>
+  <text x="150" y="156" fill="#334155" font-family="Arial, sans-serif" font-size="13">${escXml(gMfg.slice(0, 62))}</text>
+  <rect x="24" y="172" width="592" height="52" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="38" y="193" fill="#1e3a8a" font-family="Arial, sans-serif" font-size="12" font-weight="800">EU RESPONSIBLE PERSON (EURP · ART. 16 GPSR):</text>
+  <text x="38" y="213" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="600">${escXml(gEurp.slice(0, 74))}</text>
+  <rect x="24" y="240" width="592" height="94" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="2"/>
+  <polygon points="56,264 78,304 34,304" fill="#dc2626"/>
+  <text x="56" y="298" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="900">!</text>
+  <text x="96" y="272" fill="#991b1b" font-family="Arial, sans-serif" font-size="13" font-weight="800">SAFETY WARNING (${escXml(gLang.toUpperCase())})</text>
+  <text x="96" y="295" fill="#1f2937" font-family="Arial, sans-serif" font-size="13">${escXml(warnObj.text.slice(0, 66))}</text>
+  <text x="96" y="315" fill="#1f2937" font-family="Arial, sans-serif" font-size="13">${escXml(warnObj.text.slice(66, 132))}</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #111827 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(96,165,250,0.4)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(59,130,246,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bfdbfe", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>EU GPSR (Regulation 2023/988) · Live Multilingual Label Engine</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live EU GPSR Product Safety &amp; EU Responsible Person (EURP) Label Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Product Name &amp; Model #</span>
+              <input value={gProduct} onChange={(e) => setGProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Batch / Serial Number</span>
+              <input value={gBatch} onChange={(e) => setGBatch(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Manufacturer Name &amp; Postal Address</span>
+              <input value={gMfg} onChange={(e) => setGMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>EU Responsible Person (EURP Name, EU Address &amp; Email)</span>
+              <input value={gEurp} onChange={(e) => setGEurp(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+              {Object.entries(GPSR_WARNINGS).map(([code, obj]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setGLang(code)}
+                  style={{ padding: "6px 10px", borderRadius: 8, border: gLang === code ? "2px solid #60a5fa" : "1px solid #475569", background: gLang === code ? "#1d4ed8" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  <span>{obj.label}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => downloadSvg(svg, `eu-gpsr-label-${gLang}.svg`)}
+              style={{ marginTop: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}
+            >
+              <Download size={15} aria-hidden="true" />
+              <span>Download Print-Ready GPSR Vector SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14, overflow: "hidden" }}>
+            <div style={{ width: "100%" }} dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="360"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "osha-ghs-secondary-container-label") {
+    const diamonds: string[] = [];
+    const active = [
+      oFlammable ? "FLAME" : null,
+      oIrritant ? "!" : null,
+      oCorrosive ? "CORR" : null,
+    ].filter(Boolean) as string[];
+    active.forEach((sym, i) => {
+      const cx = 490 + i * 54 - (active.length - 1) * 24;
+      const cy = 112;
+      diamonds.push(
+        `<polygon points="${cx},${cy - 34} ${cx + 34},${cy} ${cx},${cy + 34} ${cx - 34},${cy}" fill="#ffffff" stroke="#dc2626" stroke-width="5"/>` +
+          `<text x="${cx}" y="${cy + 6}" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="${sym === "!" ? 30 : 12}" font-weight="900">${sym}</text>`
+      );
+    });
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340" width="640" height="340">
+  <rect width="640" height="340" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
+  <rect x="0" y="0" width="640" height="58" fill="${oSignal === "DANGER" ? "#dc2626" : "#d97706"}"/>
+  <text x="24" y="39" fill="#ffffff" font-family="Arial, sans-serif" font-size="28" font-weight="900">${oSignal}  ·  OSHA HCS 2024 (29 CFR 1910.1200)</text>
+  <text x="24" y="96" fill="#0f172a" font-family="Arial, sans-serif" font-size="24" font-weight="900">${escXml(oChem.slice(0, 32))}</text>
+  <text x="24" y="122" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(oCas.slice(0, 44))}</text>
+  ${diamonds.join("")}
+  <line x1="24" y1="162" x2="616" y2="162" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="190" fill="#991b1b" font-family="Arial, sans-serif" font-size="14" font-weight="800">HAZARD &amp; PRECAUTIONARY STATEMENTS:</text>
+  <text x="24" y="216" fill="#0f172a" font-family="Arial, sans-serif" font-size="14">${escXml(oHazard.slice(0, 68))}</text>
+  <text x="24" y="238" fill="#0f172a" font-family="Arial, sans-serif" font-size="14">${escXml(oHazard.slice(68, 136))}</text>
+  <rect x="24" y="266" width="592" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="38" y="295" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">SECONDARY CONTAINER — CONSULT MASTER SDS FOR FIRST AID &amp; PPE REQUIREMENTS</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #271212 0%, #7f1d1d 55%, #18181b 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(248,113,113,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(239,68,68,0.26)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>US OSHA HCS 2024 (29 CFR 1910.1200) · Live Secondary Container GHS Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live OSHA Secondary Container Spray-Bottle &amp; Drum GHS Label Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
+              <span>Chemical / Product Identifier</span>
+              <input value={oChem} onChange={(e) => setOChem(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
+              <span>CAS # / Workplace Department</span>
+              <input value={oCas} onChange={(e) => setOCas(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" onClick={() => setOSignal("DANGER")} style={{ padding: "6px 12px", borderRadius: 8, background: oSignal === "DANGER" ? "#dc2626" : "#27272a", color: "#fff", border: "1px solid #f87171", fontWeight: 800, cursor: "pointer" }}><span>DANGER</span></button>
+              <button type="button" onClick={() => setOSignal("WARNING")} style={{ padding: "6px 12px", borderRadius: 8, background: oSignal === "WARNING" ? "#d97706" : "#27272a", color: "#fff", border: "1px solid #fbbf24", fontWeight: 800, cursor: "pointer" }}><span>WARNING</span></button>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={oFlammable} onChange={(e) => setOFlammable(e.target.checked)} /><span>GHS02 Flame</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={oIrritant} onChange={(e) => setOIrritant(e.target.checked)} /><span>GHS07 Exclamation</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={oCorrosive} onChange={(e) => setOCorrosive(e.target.checked)} /><span>GHS05 Corrosive</span></label>
+            </div>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
+              <span>SDS Section 2 Hazard &amp; Precautionary Statements</span>
+              <input value={oHazard} onChange={(e) => setOHazard(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
+            </label>
+            <button type="button" onClick={() => downloadSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <Download size={15} aria-hidden="true" />
+              <span>Download OSHA GHS Label Vector SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="340"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "france-epr-triman-packaging-label") {
+    const streamCopy =
+      tStream === "emballage"
+        ? "ÉTUI CARTON + FLACON VERRE → BAC DE TRI (CONSIGNES FR)"
+        : tStream === "textile"
+        ? "TEXTILE / CHAUSSURES → POINT D'APPORT REFASHION.FR"
+        : "NOTICE PAPIER → BAC DE TRI PAPIER (FR)";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280">
+  <rect width="640" height="280" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+  <rect x="18" y="18" width="94" height="94" rx="10" fill="#0f172a"/>
+  <text x="65" y="54" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="14" font-weight="800">FR</text>
+  <text x="65" y="84" text-anchor="middle" fill="#38bdf8" font-family="Arial, sans-serif" font-size="13" font-weight="700">TRIMAN</text>
+  <text x="132" y="48" fill="#0f172a" font-family="Arial, sans-serif" font-size="22" font-weight="900">PENSEZ AU TRI !  ·  INFO-TRI FRANCE</text>
+  <text x="132" y="76" fill="#0369a1" font-family="Arial, sans-serif" font-size="15" font-weight="700">${escXml(streamCopy)}</text>
+  <text x="132" y="102" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(tIdu)}</text>
+  <line x1="18" y1="132" x2="622" y2="132" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="166" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="700">${escXml(tBrand)}</text>
+  <text x="24" y="196" fill="#334155" font-family="Arial, sans-serif" font-size="13.5">Loi AGEC (Art. L541-9-3 Code de l'environnement) — Consigne pouvant varier localement : www.consignesdetri.fr</text>
+  <rect x="24" y="216" width="592" height="42" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="40" y="242" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="800">✓ VERIFY OFFICIAL CITEO / REFASHION VECTOR SPECS BEFORE MASS PACKAGING PRINT</text>
+</svg>`;
+    return (
+      <section style={{ background: "linear-gradient(135deg, #06282e 0%, #0f766e 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.4)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(20,184,166,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#99f6e4", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>France AGEC Law · EPR Triman &amp; Info-Tri Layout Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live France EPR Triman &amp; Info-Tri Sorting Block Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+              <span>Brand &amp; Packaging Description</span>
+              <input value={tBrand} onChange={(e) => setTBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
+              <span>French EPR Unique Identifier (IDU)</span>
+              <input value={tIdu} onChange={(e) => setTIdu(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "flex", gap: 8 }}>
+              {(["emballage", "textile", "papier"] as const).map((st) => (
+                <button key={st} type="button" onClick={() => setTStream(st)} style={{ padding: "6px 12px", borderRadius: 8, background: tStream === st ? "#0d9488" : "#042f2e", color: "#fff", border: "1px solid #5eead4", fontWeight: 700, cursor: "pointer", textTransform: "capitalize" }}>
+                  <span>{st}</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => downloadSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <Download size={15} aria-hidden="true" />
+              <span>Download Info-Tri Layout SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="280"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "eu-ce-ukca-compliance-product-label") {
+    const marks: string[] = [];
+    let mx = 34;
+    if (cShowCe) {
+      marks.push(`<rect x="${mx}" y="176" width="84" height="58" rx="8" fill="#0f172a"/><text x="${mx + 42}" y="216" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="34" font-weight="900">CE</text>`);
+      mx += 98;
+    }
+    if (cShowUkca) {
+      marks.push(`<rect x="${mx}" y="176" width="112" height="58" rx="8" fill="#1e293b"/><text x="${mx + 56}" y="213" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="24" font-weight="900">UKCA</text>`);
+      mx += 126;
+    }
+    if (cShowWeee) {
+      marks.push(`<rect x="${mx}" y="176" width="128" height="58" rx="8" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/><text x="${mx + 64}" y="202" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="800">WEEE 2012/19</text><text x="${mx + 64}" y="220" text-anchor="middle" fill="#b91c1c" font-family="Arial, sans-serif" font-size="11.5" font-weight="700">NO HOUSEHOLD BIN</text>`);
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 270" width="640" height="270">
+  <rect width="640" height="270" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+  <rect x="0" y="0" width="640" height="50" fill="#1e293b"/>
+  <text x="24" y="32" fill="#ffffff" font-family="Arial, sans-serif" font-size="18" font-weight="800">EU CE / UK UKCA COMPLIANCE RATING NAMEPLATE</text>
+  <text x="24" y="92" fill="#0f172a" font-family="Arial, sans-serif" font-size="20" font-weight="800">${escXml(cModel.slice(0, 56))}</text>
+  <text x="24" y="124" fill="#334155" font-family="Arial, sans-serif" font-size="15">${escXml(cMfg.slice(0, 68))}</text>
+  <line x1="24" y1="150" x2="616" y2="150" stroke="#cbd5e1" stroke-width="2"/>
+  ${marks.join("")}
+</svg>`;
+    return (
+      <section style={{ background: "linear-gradient(135deg, #18181b 0%, #334155 60%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(148,163,184,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(148,163,184,0.2)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#e2e8f0", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>EU CE + UK UKCA + WEEE · Live Rating Nameplate Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live EU CE / UKCA Product Conformity Nameplate Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Model &amp; Electrical / Technical Rating</span>
+              <input value={cModel} onChange={(e) => setCModel(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Manufacturer &amp; Origin Line</span>
+              <input value={cMfg} onChange={(e) => setCMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 13 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowCe} onChange={(e) => setCShowCe(e.target.checked)} /><span>CE Mark</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowUkca} onChange={(e) => setCShowUkca(e.target.checked)} /><span>UKCA Mark</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowWeee} onChange={(e) => setCShowWeee(e.target.checked)} /><span>WEEE Notice</span></label>
+            </div>
+            <button type="button" onClick={() => downloadSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <Download size={15} aria-hidden="true" />
+              <span>Download CE / UKCA Nameplate SVG</span>
+            </button>
+          </div>
+          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="270"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return null;
+}

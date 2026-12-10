@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
+import { GovComplianceLabelBuilder } from "@/components/GovComplianceLabelBuilder";
 import { LabelStudio } from "@/components/LabelStudio";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
@@ -944,6 +945,8 @@ export default async function LabelPresetPage({
       </nav>
 
       {renderHero()}
+
+      <GovComplianceLabelBuilder slug={preset.slug} />
 
       <LabelStudio
         initialCategory={preset.category}

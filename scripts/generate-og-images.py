@@ -368,6 +368,10 @@ PRESET_SPECS = [
     ("australia-fsanz-nutrition-panel-maker", "AU / NZ · FSANZ & PEAL", "Australia FSANZ Nutrition Panel", "Per Serving & Per 100g kJ energy with PEAL bold allergens.", "eu", ("1860 kJ / 445 kcal", "0.42 g", "ALMONDS, GLUTEN")),
     ("amazon-fba-fnsku-product-label-sheet", "Amazon FBA · Avery 5160", "Amazon FBA 30-Up Label Sheet", "2.625 x 1 in US Letter compliance, lot & EXP stickers.", "sheet", ("Avery 5160 FBA (30-Up)", 3, 8, "FBA Lot & Compliance 300 DPI")),
     ("eu-clp-2026-reed-diffuser-ufi-label", "EU CLP 2026 · UFI & GHS", "EU CLP Reed Diffuser Label", "GHS02/07/09 red diamonds, 16-char UFI & EUH208 on A4.", "clp", ("100ml Diffuser CLP 2026",)),
+    ("eu-gpsr-product-safety-label-maker", "EU GPSR 2023/988", "EU GPSR Product Safety Label", "Batch #, EURP contact & 6-language EU warnings in SVG.", "clp", ("EU GPSR 2023/988 Label",)),
+    ("osha-ghs-secondary-container-label", "US OSHA 1910.1200", "OSHA GHS Secondary Label", "DANGER/WARNING banner, red GHS diamonds & SDS statements.", "clp", ("OSHA HCS 2024 Container",)),
+    ("france-epr-triman-packaging-label", "FR · Loi AGEC Triman", "France EPR Triman Info-Tri", "PENSEZ AU TRI sorting block & Citeo/Refashion IDU SVG.", "clp", ("France EPR Info-Tri",)),
+    ("eu-ce-ukca-compliance-product-label", "EU CE · UK UKCA", "EU CE & UKCA Nameplate", "Model #, rating specs, CE, UKCA & WEEE vector nameplate.", "clp", ("CE / UKCA Rating Plate",)),
 ]
 
 
