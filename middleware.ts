@@ -1,10 +1,23 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+const LOCALE_PREFIXES = new Set([
+  "de", "fr", "es", "it", "pl", "nl", "sv", "nb", "da", "fi", "ja", "pt",
+]);
+
 export function middleware(request: NextRequest) {
-  const response = NextResponse.next();
   const host = request.headers.get("host") || "";
   const pathname = request.nextUrl.pathname;
+  const firstSeg = pathname.split("/")[1]?.toLowerCase() || "";
+  const detectedLocale = LOCALE_PREFIXES.has(firstSeg) ? firstSeg : "en";
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-site-locale", detectedLocale);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  response.headers.set("Content-Language", detectedLocale);
 
   const isWorkersDev = host.toLowerCase().endsWith(".workers.dev");
   const isPrivateRoute =
@@ -21,5 +34,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|og/).*)"],
 };

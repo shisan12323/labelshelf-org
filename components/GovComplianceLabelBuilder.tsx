@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download, FileText, ShieldCheck } from "lucide-react";
+import { renderCode128SvgGroup } from "@/lib/code128";
+import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
 import { renderDppQrGroupSvg } from "@/lib/dpp-qr";
+import { buildImposedLabelPdf, type SheetTemplateId } from "@/lib/pdf-sheet";
+
+export { DEDICATED_COMPLIANCE_SLUGS };
 
 function escXml(s: string): string {
   return String(s || "")
@@ -13,14 +18,148 @@ function escXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function downloadSvg(svg: string, filename: string) {
-  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+function downloadBlob(data: BlobPart, filename: string, mime: string) {
+  const blob = new Blob([data], { type: mime });
   const u = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = u;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 1200);
+}
+
+function downloadSvg(svg: string, filename: string) {
+  downloadBlob(svg, filename, "image/svg+xml;charset=utf-8");
+}
+
+async function svgToPngBytes(svg: string, targetWidth: number, targetHeight: number): Promise<Uint8Array> {
+  const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(svgBlob);
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("SVG render failed"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+    const dataUrl = canvas.toDataURL("image/png");
+    const bin = atob(dataUrl.split(",")[1] || "");
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function downloadSvgAsPdf(
+  svg: string,
+  w: number,
+  h: number,
+  templateId: SheetTemplateId,
+  filename: string,
+  title: string
+) {
+  const pngBytes = await svgToPngBytes(svg, w * 2, h * 2);
+  const pdfBytes = await buildImposedLabelPdf({
+    pngBytes,
+    templateId,
+    showCutGuides: templateId !== "single",
+    title,
+  });
+  downloadBlob(pdfBytes.buffer as ArrayBuffer, filename, "application/pdf");
+}
+
+/** Authentic OSHA / UN GHS vector pictograms inside official red-bordered diamond */
+function renderGhsDiamondSvg(type: "flammable" | "irritant" | "corrosive", cx: number, cy: number): string {
+  const diamond = `<polygon points="${cx},${cy - 34} ${cx + 34},${cy} ${cx},${cy + 34} ${cx - 34},${cy}" fill="#ffffff" stroke="#dc2626" stroke-width="5" stroke-linejoin="miter"/>`;
+  if (type === "flammable") {
+    // Official GHS02 Flame silhouette + base line
+    return (
+      diamond +
+      `<g transform="translate(${cx - 18},${cy - 20}) scale(0.9)">` +
+      `<path d="M20 3 C23 9 27 12 27 19 C27 25 23 29 19 30 C21 26 20 22 18 20 C17 23 15 25 16 29 C11 28 9 23 10 18 C11 13 15 10 15 5 C17 7 18 10 18 13 C20 10 20 6 20 3 Z" fill="#0f172a"/>` +
+      `<rect x="8" y="32" width="24" height="3" fill="#0f172a"/>` +
+      `</g>`
+    );
+  }
+  if (type === "corrosive") {
+    // Official GHS05 Corrosion pictogram (two test tubes dripping onto metal bar & hand)
+    return (
+      diamond +
+      `<g transform="translate(${cx - 22},${cy - 18}) scale(0.88)">` +
+      `<rect x="6" y="4" width="13" height="5" rx="1" transform="rotate(-28 6 4)" fill="#0f172a"/>` +
+      `<rect x="31" y="0" width="13" height="5" rx="1" transform="rotate(28 31 0)" fill="#0f172a"/>` +
+      `<circle cx="15" cy="14" r="1.8" fill="#0f172a"/><circle cx="15" cy="20" r="1.8" fill="#0f172a"/>` +
+      `<circle cx="33" cy="14" r="1.8" fill="#0f172a"/><circle cx="33" cy="20" r="1.8" fill="#0f172a"/>` +
+      `<path d="M5 27 H21 V32 H16 L15 29 L14 32 H5 Z" fill="#0f172a"/>` +
+      `<path d="M26 27 H40 C42 27 43 29 41 31 H36 L34 29 L32 32 H26 Z" fill="#0f172a"/>` +
+      `</g>`
+    );
+  }
+  // Official GHS07 Exclamation Mark vector path
+  return (
+    diamond +
+    `<g transform="translate(${cx},${cy})">` +
+    `<path d="M-3.5 -17 H3.5 L2.5 5 H-2.5 Z" fill="#0f172a"/>` +
+    `<circle cx="0" cy="13" r="3.6" fill="#0f172a"/>` +
+    `</g>`
+  );
+}
+
+/** Authentic France AGEC Triman silhouette + 3 sorting arrows */
+function renderTrimanVectorSvg(x: number, y: number): string {
+  return `<g transform="translate(${x},${y})">
+    <rect x="0" y="0" width="96" height="96" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+    <circle cx="30" cy="24" r="7" fill="#0f172a"/>
+    <path d="M22 36 C22 33 25 32 30 32 C35 32 38 34 40 37 L48 42 L45 47 L36 42 V72 H31 V54 H29 V72 H24 V44 L17 52 L13 48 Z" fill="#0f172a"/>
+    <path d="M52 24 H76 L70 18 M76 24 L70 30" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M54 44 H82 L76 38 M82 44 L76 50" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 64 H76 L70 58 M76 64 L70 70" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="48" y="88" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="11" font-weight="900">FR</text>
+  </g>`;
+}
+
+/** Official EU CE twin-circle geometric mark (Decision 768/2008/EC proportions) */
+function renderOfficialCeSvg(x: number, y: number): string {
+  return `<g transform="translate(${x},${y})">
+    <rect x="0" y="0" width="92" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <path d="M38 11 A20 20 0 1 0 38 51" fill="none" stroke="#0f172a" stroke-width="6.5"/>
+    <path d="M74 11 A20 20 0 1 0 74 51" fill="none" stroke="#0f172a" stroke-width="6.5"/>
+    <line x1="54" y1="31" x2="71" y2="31" stroke="#0f172a" stroke-width="6.5"/>
+  </g>`;
+}
+
+/** Official UKCA geometric stacked mark */
+function renderOfficialUkcaSvg(x: number, y: number): string {
+  return `<g transform="translate(${x},${y})">
+    <rect x="0" y="0" width="76" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="38" y="29" text-anchor="middle" fill="#0f172a" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" letter-spacing="1">UK</text>
+    <text x="38" y="53" text-anchor="middle" fill="#0f172a" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" letter-spacing="1">CA</text>
+  </g>`;
+}
+
+/** Official WEEE 2012/19/EU crossed-out wheelie bin with solid bottom bar */
+function renderOfficialWeeeSvg(x: number, y: number): string {
+  return `<g transform="translate(${x},${y})">
+    <rect x="0" y="0" width="72" height="62" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <rect x="23" y="13" width="24" height="3" fill="#0f172a"/>
+    <polygon points="25,16 45,16 42,42 28,42" fill="none" stroke="#0f172a" stroke-width="2.2"/>
+    <circle cx="43" cy="43" r="4" fill="#0f172a"/>
+    <line x1="18" y1="15" x2="52" y2="45" stroke="#0f172a" stroke-width="3"/>
+    <line x1="52" y1="15" x2="18" y2="45" stroke="#0f172a" stroke-width="3"/>
+    <rect x="20" y="50" width="32" height="5" fill="#0f172a"/>
+  </g>`;
 }
 
 const GPSR_WARNINGS: Record<string, { label: string; text: string }> = {
@@ -61,17 +200,466 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   const [cShowUkca, setCShowUkca] = useState(true);
   const [cShowWeee, setCShowWeee] = useState(true);
 
-  // Italy CONAI Environmental Packaging state
+  // Italy CONAI state
   const [conaiBrand, setConaiBrand] = useState("RACCOLTA DIFFERENZIATA · ITALIA (D.Lgs. 116/2020)");
   const [conaiSelected, setConaiSelected] = useState<string[]>(["PAP21", "LDPE4", "GL70"]);
 
-  // EU PPWR / ESPR Digital Product Passport (DPP) QR state
+  // EU PPWR / ESPR DPP QR state
   const [dppCategory, setDppCategory] = useState<"battery" | "textile" | "electronics" | "packaging">("battery");
   const [dppProduct, setDppProduct] = useState("LFP-48V-100Ah Industrial Battery Pack");
   const [dppGtin, setDppGtin] = useState("04012345678901");
   const [dppSerial, setDppSerial] = useState("EU27-B004819");
   const [dppResolver, setDppResolver] = useState("https://id.gs1.org/01/04012345678901/21/EU27-B004819");
   const [dppRecycled, setDppRecycled] = useState("35% Post-Consumer Recycled · PAP 20");
+
+  // 1) Amazon FBA FNSKU Barcode state
+  const [fbaCode, setFbaCode] = useState("X003K8N9P2");
+  const [fbaTitle, setFbaTitle] = useState("Organic Ceremonial Matcha Tin — 100g Sealed Pouch");
+  const [fbaCondition, setFbaCondition] = useState("New");
+  const [fbaExpiry, setFbaExpiry] = useState("EXP: 2027-12-31");
+
+  // 2) Australia FSANZ NIP state
+  const [auProduct, setAuProduct] = useState("Macadamia & Raw Honey Granola");
+  const [auServings, setAuServings] = useState("8");
+  const [auServSize, setAuServSize] = useState("45g");
+  const [auEnergyKj, setAuEnergyKj] = useState("1960");
+  const [auProtein, setAuProtein] = useState("10.4");
+  const [auFat, setAuFat] = useState("19.8");
+  const [auSatFat, setAuSatFat] = useState("3.4");
+  const [auCarb, setAuCarb] = useState("58.2");
+  const [auSugars, setAuSugars] = useState("16.5");
+  const [auSodiumMg, setAuSodiumMg] = useState("85");
+  const [auOriginPct, setAuOriginPct] = useState("85");
+  const [auIngredients, setAuIngredients] = useState("Rolled Oats (55%), Australian Macadamia Nuts (18%), Raw Honey (14%), Coconut Oil, Cinnamon. CONTAINS: GLUTEN, TREE NUTS.");
+
+  // 3) Pet Food AAFCO Guaranteed Analysis state
+  const [petProduct, setPetProduct] = useState("Peanut & Oat Crunchy Dog Biscuits");
+  const [petSpecies, setPetSpecies] = useState<"Dog" | "Cat">("Dog");
+  const [petProtein, setPetProtein] = useState("18.5");
+  const [petFat, setPetFat] = useState("11.0");
+  const [petFiber, setPetFiber] = useState("4.5");
+  const [petMoisture, setPetMoisture] = useState("10.0");
+  const [petKcalKg, setPetKcalKg] = useState("3650");
+  const [petKcalUnit, setPetKcalUnit] = useState("55");
+  const [petIngredients, setPetIngredients] = useState("Whole Grain Rolled Oats, Dry Roasted Peanuts, Dehydrated Chicken Protein, Whole Dried Egg, Flaxseed, Mixed Tocopherols (Preservative).");
+
+  // 4) FDA 21 CFR 101.36 Dietary Supplement Facts state
+  const [supProduct, setSupProduct] = useState("Magnesium Glycinate + Vitamin D3 Complex");
+  const [supServSize, setSupServSize] = useState("2 Vegetable Capsules");
+  const [supServCount, setSupServCount] = useState("60");
+  const [supRow1Name, setSupRow1Name] = useState("Vitamin D3 (as Cholecalciferol)");
+  const [supRow1Amt, setSupRow1Amt] = useState("50 mcg (2000 IU)");
+  const [supRow1Dv, setSupRow1Dv] = useState("250%");
+  const [supRow2Name, setSupRow2Name] = useState("Magnesium (as Magnesium Bisglycinate)");
+  const [supRow2Amt, setSupRow2Amt] = useState("240 mg");
+  const [supRow2Dv, setSupRow2Dv] = useState("57%");
+  const [supRow3Name, setSupRow3Name] = useState("Organic Ashwagandha Root Extract (5% Withanolides)");
+  const [supRow3Amt, setSupRow3Amt] = useState("300 mg");
+  const [supRow3Dv, setSupRow3Dv] = useState("†");
+  const [supOther, setSupOther] = useState("Hypromellose (Vegetable Capsule), Organic Rice Flour, Bamboo Silica.");
+
+  // 5) Health Canada 2026 FOP Symbol state
+  const [caProduct, setCaProduct] = useState("Artisan Salted Caramel Dark Chocolate Bar");
+  const [caSatFat, setCaSatFat] = useState(true);
+  const [caSugars, setCaSugars] = useState(true);
+  const [caSodium, setCaSodium] = useState(false);
+
+  if (slug === "amazon-fba-fnsku-product-label-sheet") {
+    const cleanCode = fbaCode.replace(/[^A-Za-z0-9-]/g, "").toUpperCase() || "X003K8N9P2";
+    const barcodeGroup = renderCode128SvgGroup(cleanCode, 32, 22, 576, 118);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 245" width="640" height="245">
+  <rect width="640" height="245" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+  ${barcodeGroup}
+  <text x="320" y="164" text-anchor="middle" fill="#000000" font-family="Courier New, monospace" font-size="22" font-weight="800" letter-spacing="3">${escXml(cleanCode)}</text>
+  <text x="28" y="196" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="700">${escXml(fbaTitle.slice(0, 62))}</text>
+  <text x="28" y="224" fill="#0f172a" font-family="Arial, sans-serif" font-size="15" font-weight="800">${escXml(fbaCondition)}</text>
+  <text x="612" y="224" text-anchor="end" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(fbaExpiry)}</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #111827 0%, #1e293b 60%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(251,191,36,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(245,158,11,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fde68a", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Amazon FBA · Real ISO/IEC 15417 Code 128B FNSKU Barcode &amp; 30-Up Avery 5160 Engine</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live Scannable Amazon FBA FNSKU Barcode Label &amp; 30-Up Sheet Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 4 }}>
+              <span>Amazon FNSKU Barcode (e.g. X00... / B0...)</span>
+              <input value={fbaCode} onChange={(e) => setFbaCode(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #d97706", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+              <span>Product Title (printed under barcode)</span>
+              <input value={fbaTitle} onChange={(e) => setFbaTitle(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+                <span>Item Condition</span>
+                <select value={fbaCondition} onChange={(e) => setFbaCondition(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }}>
+                  <option value="New">New</option>
+                  <option value="Used - Like New">Used - Like New</option>
+                  <option value="Refurbished">Refurbished</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
+                <span>Expiry / Lot (optional)</span>
+                <input value={fbaExpiry} onChange={(e) => setFbaExpiry(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+              </label>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 245, "avery-5160", `amazon-fba-fnsku-${cleanCode}-30up.pdf`, `FNSKU ${cleanCode} 30-up`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 30-Up Avery 5160 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, `amazon-fba-fnsku-${cleanCode}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
+          </div>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="245"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "australia-fsanz-nutrition-panel-maker") {
+    const servNum = Math.max(1, parseFloat(auServSize) || 45);
+    const ratio = servNum / 100;
+    const f1 = (v: string) => (Number(v || 0) * ratio).toFixed(1);
+    const f0 = (v: string) => Math.round(Number(v || 0) * ratio);
+    const pct = Math.max(0, Math.min(100, Math.round(Number(auOriginPct) || 0)));
+    const barW = Math.round((pct / 100) * 160);
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 560" width="460" height="560">
+  <rect width="460" height="560" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+  <rect x="12" y="12" width="436" height="36" fill="#0f172a"/>
+  <text x="230" y="36" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="900">NUTRITION INFORMATION (FSANZ 1.2.8)</text>
+  <text x="20" y="68" fill="#0f172a" font-family="Arial, sans-serif" font-size="13.5" font-weight="700">${escXml(auProduct.slice(0, 44))}</text>
+  <text x="20" y="88" fill="#334155" font-family="Arial, sans-serif" font-size="12.5">Servings per package: ${escXml(auServings)}  ·  Serving size: ${escXml(auServSize)}</text>
+  <line x1="12" y1="98" x2="448" y2="98" stroke="#0f172a" stroke-width="2.5"/>
+  <text x="20" y="118" fill="#0f172a" font-family="Arial, sans-serif" font-size="12" font-weight="800">Nutrient</text>
+  <text x="315" y="118" text-anchor="end" fill="#0f172a" font-family="Arial, sans-serif" font-size="11.5" font-weight="800">Avg Qty per Serving</text>
+  <text x="438" y="118" text-anchor="end" fill="#0f172a" font-family="Arial, sans-serif" font-size="11.5" font-weight="800">Avg Qty per 100g</text>
+  <line x1="12" y1="126" x2="448" y2="126" stroke="#0f172a" stroke-width="2"/>
+  ${[
+    ["Energy", `${f0(auEnergyKj)} kJ`, `${Math.round(Number(auEnergyKj) || 0)} kJ`, true],
+    ["Protein", `${f1(auProtein)} g`, `${Number(auProtein || 0).toFixed(1)} g`, true],
+    ["Fat, total", `${f1(auFat)} g`, `${Number(auFat || 0).toFixed(1)} g`, true],
+    ["   - saturated", `${f1(auSatFat)} g`, `${Number(auSatFat || 0).toFixed(1)} g`, false],
+    ["Carbohydrate", `${f1(auCarb)} g`, `${Number(auCarb || 0).toFixed(1)} g`, true],
+    ["   - sugars", `${f1(auSugars)} g`, `${Number(auSugars || 0).toFixed(1)} g`, false],
+    ["Sodium", `${f0(auSodiumMg)} mg`, `${Math.round(Number(auSodiumMg) || 0)} mg`, true],
+  ]
+    .map(([lbl, ps, p100, bold], idx) => {
+      const y = 152 + idx * 30;
+      return `<text x="20" y="${y}" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="${bold ? "700" : "400"}">${escXml(String(lbl))}</text>
+  <text x="315" y="${y}" text-anchor="end" fill="#0f172a" font-family="Arial, sans-serif" font-size="13">${escXml(String(ps))}</text>
+  <text x="438" y="${y}" text-anchor="end" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="${bold ? "700" : "400"}">${escXml(String(p100))}</text>
+  <line x1="12" y1="${y + 9}" x2="448" y2="${y + 9}" stroke="#cbd5e1" stroke-width="1"/>`;
+    })
+    .join("")}
+  <text x="20" y="380" fill="#0f172a" font-family="Arial, sans-serif" font-size="12" font-weight="800">INGREDIENTS &amp; PEAL ALLERGEN SUMMARY:</text>
+  <text x="20" y="400" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(auIngredients.slice(0, 66))}</text>
+  <text x="20" y="416" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(auIngredients.slice(66, 132))}</text>
+  <rect x="16" y="438" width="428" height="96" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+  <rect x="28" y="454" width="66" height="64" rx="6" fill="#15803d"/>
+  <polygon points="61,464 84,508 38,508" fill="#facc15"/>
+  <text x="61" y="502" text-anchor="middle" fill="#14532d" font-family="Arial, sans-serif" font-size="12" font-weight="900">AU</text>
+  <text x="108" y="472" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="800">Made in Australia from at least ${pct}% Australian ingredients</text>
+  <rect x="108" y="484" width="160" height="14" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="108" y="484" width="${barW}" height="14" fill="#ca8a04"/>
+  <text x="108" y="518" fill="#475569" font-family="Arial, sans-serif" font-size="11">FSANZ Food Standards Code Std. 1.2.8 &amp; Country of Origin Labelling</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #052e16 0%, #14532d 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(250,204,21,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(250,204,21,0.2)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fef08a", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Australia &amp; New Zealand · FSANZ Standard 1.2.8 NIP &amp; Country-of-Origin Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live Australia FSANZ Nutrition Information Panel (kJ · PEAL Allergens · CoOL Bar)</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 9 }}>
+            <label style={{ fontSize: 12, color: "#fef08a", display: "grid", gap: 3 }}>
+              <span>Product Name</span>
+              <input value={auProduct} onChange={(e) => setAuProduct(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #15803d", background: "#022c22", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Servings/Pack</span><input value={auServings} onChange={(e) => setAuServings(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Serving Size</span><input value={auServSize} onChange={(e) => setAuServSize(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>AU Origin %</span><input value={auOriginPct} onChange={(e) => setAuOriginPct(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Energy (kJ/100g)</span><input value={auEnergyKj} onChange={(e) => setAuEnergyKj(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Protein (g)</span><input value={auProtein} onChange={(e) => setAuProtein(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fat (g)</span><input value={auFat} onChange={(e) => setAuFat(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Sat Fat (g)</span><input value={auSatFat} onChange={(e) => setAuSatFat(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Carbs (g)</span><input value={auCarb} onChange={(e) => setAuCarb(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Sugars (g)</span><input value={auSugars} onChange={(e) => setAuSugars(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Sodium (mg)</span><input value={auSodiumMg} onChange={(e) => setAuSodiumMg(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+            </div>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}>
+              <span>Ingredients &amp; PEAL Allergen Statement</span>
+              <input value={auIngredients} onChange={(e) => setAuIngredients(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff", fontSize: 13 }} />
+            </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 560, "single", "australia-fsanz-nip-label.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#facc15", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 300 DPI FSANZ PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
+          </div>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="560"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "pet-food-guaranteed-analysis-label") {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 540" width="460" height="540">
+  <rect width="460" height="540" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+  <rect x="12" y="12" width="436" height="44" fill="#1e293b"/>
+  <text x="230" y="32" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="900">GUARANTEED ANALYSIS (AAFCO)</text>
+  <text x="230" y="48" text-anchor="middle" fill="#cbd5e1" font-family="Arial, sans-serif" font-size="11" font-weight="700">${escXml(petSpecies.toUpperCase())} TREAT / PET FOOD LABEL</text>
+  <text x="20" y="78" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="800">${escXml(petProduct.slice(0, 42))}</text>
+  <line x1="12" y1="90" x2="448" y2="90" stroke="#0f172a" stroke-width="2.5"/>
+  ${[
+    ["Crude Protein (min)", `${Number(petProtein || 0).toFixed(1)}%`],
+    ["Crude Fat (min)", `${Number(petFat || 0).toFixed(1)}%`],
+    ["Crude Fiber (max)", `${Number(petFiber || 0).toFixed(1)}%`],
+    ["Moisture (max)", `${Number(petMoisture || 0).toFixed(1)}%`],
+  ]
+    .map(([lbl, val], idx) => {
+      const y = 122 + idx * 34;
+      return `<text x="22" y="${y}" fill="#0f172a" font-family="Arial, sans-serif" font-size="15" font-weight="700">${lbl}</text>
+  <text x="436" y="${y}" text-anchor="end" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="900">${val}</text>
+  <line x1="16" y1="${y + 10}" x2="444" y2="${y + 10}" stroke="#cbd5e1" stroke-width="1"/>`;
+    })
+    .join("")}
+  <rect x="16" y="266" width="428" height="58" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="26" y="288" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="800">CALORIE CONTENT (ME CALCULATED):</text>
+  <text x="26" y="310" fill="#0f172a" font-family="Arial, sans-serif" font-size="13.5" font-weight="700">${escXml(petKcalKg)} kcal/kg  ·  ${escXml(petKcalUnit)} kcal per biscuit/treat</text>
+  <text x="20" y="352" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="800">INGREDIENTS (IN DESCENDING ORDER BY WEIGHT):</text>
+  <text x="20" y="372" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(0, 62))}</text>
+  <text x="20" y="390" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(62, 124))}</text>
+  <text x="20" y="408" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(124, 186))}</text>
+  <rect x="16" y="428" width="428" height="94" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="26" y="450" fill="#92400e" font-family="Arial, sans-serif" font-size="12" font-weight="800">AAFCO NUTRITIONAL ADEQUACY &amp; FEEDING STATEMENT:</text>
+  <text x="26" y="470" fill="#1f2937" font-family="Arial, sans-serif" font-size="11.5">Intended for intermittent or supplemental feeding only for ${petSpecies.toLowerCase()}s.</text>
+  <text x="26" y="488" fill="#1f2937" font-family="Arial, sans-serif" font-size="11.5">Provide fresh drinking water at all times. Not for human consumption.</text>
+  <text x="26" y="508" fill="#64748b" font-family="Arial, sans-serif" font-size="10.5">Formatted per AAFCO Model Pet Food Regulations &amp; FDA CVM</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #271a0c 0%, #78350f 55%, #1c1917 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(251,191,36,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(245,158,11,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fde68a", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>AAFCO Pet Food &amp; Treats · Guaranteed Analysis &amp; Calorie Content Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live AAFCO Pet Food Guaranteed Analysis Label Generator (Not Human Nutrition Facts)</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 3 }}><span>Pet Product Name</span><input value={petProduct} onChange={(e) => setPetProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #d97706", background: "#1c1917", color: "#fff" }} /></label>
+              <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 3 }}><span>Species</span><select value={petSpecies} onChange={(e) => setPetSpecies(e.target.value as "Dog" | "Cat")} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #d97706", background: "#1c1917", color: "#fff" }}><option value="Dog">Dog</option><option value="Cat">Cat</option></select></label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Protein Min %</span><input value={petProtein} onChange={(e) => setPetProtein(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fat Min %</span><input value={petFat} onChange={(e) => setPetFat(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fiber Max %</span><input value={petFiber} onChange={(e) => setPetFiber(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Moisture Max %</span><input value={petMoisture} onChange={(e) => setPetMoisture(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>ME Calorie (kcal/kg)</span><input value={petKcalKg} onChange={(e) => setPetKcalKg(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Calories per Treat (kcal)</span><input value={petKcalUnit} onChange={(e) => setPetKcalUnit(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
+            </div>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Pet Ingredients Statement</span><input value={petIngredients} onChange={(e) => setPetIngredients(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff", fontSize: 13 }} /></label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 540, "avery-5163", "aafco-pet-food-guaranteed-analysis.pdf", "AAFCO Guaranteed Analysis")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 300 DPI Sheet PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
+          </div>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="540"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "dietary-supplement-facts-maker") {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 540" width="460" height="540">
+  <rect width="460" height="540" fill="#ffffff" stroke="#000000" stroke-width="3"/>
+  <text x="18" y="44" fill="#000000" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="900">Supplement Facts</text>
+  <text x="18" y="66" fill="#000000" font-family="Arial, sans-serif" font-size="13.5">Serving Size ${escXml(supServSize)}</text>
+  <text x="18" y="84" fill="#000000" font-family="Arial, sans-serif" font-size="13.5">Servings Per Container ${escXml(supServCount)}</text>
+  <rect x="14" y="94" width="432" height="10" fill="#000000"/>
+  <text x="18" y="122" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="800">Active Dietary Ingredient</text>
+  <text x="348" y="122" text-anchor="end" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="800">Amount Per Serving</text>
+  <text x="442" y="122" text-anchor="end" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="800">% DV</text>
+  <rect x="14" y="130" width="432" height="5" fill="#000000"/>
+  ${[
+    [supRow1Name, supRow1Amt, supRow1Dv],
+    [supRow2Name, supRow2Amt, supRow2Dv],
+    [supRow3Name, supRow3Amt, supRow3Dv],
+  ]
+    .map(([name, amt, dv], idx) => {
+      const y = 160 + idx * 42;
+      return `<text x="18" y="${y}" fill="#000000" font-family="Arial, sans-serif" font-size="13" font-weight="700">${escXml(name.slice(0, 36))}</text>
+  <text x="348" y="${y}" text-anchor="end" fill="#000000" font-family="Arial, sans-serif" font-size="13">${escXml(amt)}</text>
+  <text x="442" y="${y}" text-anchor="end" fill="#000000" font-family="Arial, sans-serif" font-size="13.5" font-weight="800">${escXml(dv)}</text>
+  <line x1="14" y1="${y + 14}" x2="446" y2="${y + 14}" stroke="#000000" stroke-width="1"/>`;
+    })
+    .join("")}
+  <rect x="14" y="286" width="432" height="6" fill="#000000"/>
+  <text x="18" y="310" fill="#000000" font-family="Arial, sans-serif" font-size="11.5">† Daily Value (DV) not established. Percent Daily Values based on a 2,000 calorie diet.</text>
+  <text x="18" y="340" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="800">Other Ingredients:</text>
+  <text x="18" y="358" fill="#1e293b" font-family="Arial, sans-serif" font-size="12">${escXml(supOther.slice(0, 62))}</text>
+  <text x="18" y="376" fill="#1e293b" font-family="Arial, sans-serif" font-size="12">${escXml(supOther.slice(62, 124))}</text>
+  <rect x="18" y="406" width="424" height="82" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="28" y="430" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="700">*These statements have not been evaluated by the Food and Drug</text>
+  <text x="28" y="448" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="700">Administration. This product is not intended to diagnose, treat,</text>
+  <text x="28" y="466" fill="#000000" font-family="Arial, sans-serif" font-size="12" font-weight="700">cure, or prevent any disease. (21 CFR 101.36 / DSHEA)</text>
+  <text x="18" y="516" fill="#475569" font-family="Arial, sans-serif" font-size="11.5">${escXml(supProduct.slice(0, 56))}</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #172554 0%, #1e3a8a 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(96,165,250,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(59,130,246,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bfdbfe", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>US FDA 21 CFR 101.36 · Dietary Supplement Facts &amp; DSHEA Disclaimer Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live FDA Supplement Facts Label Generator (21 CFR 101.36 Compliant)</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 9 }}>
+            <label style={{ fontSize: 12, color: "#bfdbfe", display: "grid", gap: 3 }}><span>Supplement Product Name</span><input value={supProduct} onChange={(e) => setSupProduct(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff" }} /></label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Serving Size</span><input value={supServSize} onChange={(e) => setSupServSize(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Servings / Container</span><input value={supServCount} onChange={(e) => setSupServCount(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff" }} /></label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 70px", gap: 6 }}>
+              <input value={supRow1Name} onChange={(e) => setSupRow1Name(e.target.value)} aria-label="Ingredient 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow1Amt} onChange={(e) => setSupRow1Amt(e.target.value)} aria-label="Amount 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow1Dv} onChange={(e) => setSupRow1Dv(e.target.value)} aria-label="DV 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow2Name} onChange={(e) => setSupRow2Name(e.target.value)} aria-label="Ingredient 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow2Amt} onChange={(e) => setSupRow2Amt(e.target.value)} aria-label="Amount 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow2Dv} onChange={(e) => setSupRow2Dv(e.target.value)} aria-label="DV 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow3Name} onChange={(e) => setSupRow3Name(e.target.value)} aria-label="Ingredient 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow3Amt} onChange={(e) => setSupRow3Amt(e.target.value)} aria-label="Amount 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              <input value={supRow3Dv} onChange={(e) => setSupRow3Dv(e.target.value)} aria-label="DV 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+            </div>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Other Ingredients</span><input value={supOther} onChange={(e) => setSupOther(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 540, "avery-5163", "fda-supplement-facts-21cfr10136.pdf", "Supplement Facts")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 300 DPI Sheet PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
+          </div>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="540"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (slug === "canada-fop-nutrition-symbol-generator") {
+    const activeBars: string[] = [];
+    if (caSatFat) activeBars.push("Sat fat / Gras sat.");
+    if (caSugars) activeBars.push("Sugars / Sucres");
+    if (caSodium) activeBars.push("Sodium");
+    if (activeBars.length === 0) activeBars.push("Sugars / Sucres");
+
+    const barWidth = Math.floor(420 / activeBars.length) - 8;
+    const barsSvg = activeBars
+      .map((lbl, idx) => {
+        const bx = 188 + idx * (barWidth + 8);
+        return `<rect x="${bx}" y="128" width="${barWidth}" height="56" rx="4" fill="#000000"/>
+  <text x="${bx + barWidth / 2}" y="162" text-anchor="middle" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="${activeBars.length === 3 ? 13 : 16}" font-weight="800">${escXml(lbl)}</text>`;
+      })
+      .join("");
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 270" width="640" height="270">
+  <rect width="640" height="270" rx="8" fill="#ffffff" stroke="#000000" stroke-width="4"/>
+  <rect x="0" y="0" width="640" height="58" fill="#000000"/>
+  <text x="188" y="38" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="26" font-weight="900">High in  /  Élevé en</text>
+  <g transform="translate(36, 74)">
+    <circle cx="52" cy="48" r="36" fill="#ffffff" stroke="#000000" stroke-width="11"/>
+    <line x1="78" y1="74" x2="112" y2="108" stroke="#000000" stroke-width="14" stroke-linecap="round"/>
+  </g>
+  <text x="188" y="106" fill="#0f172a" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700">${escXml(caProduct.slice(0, 48))}</text>
+  ${barsSvg}
+  <line x1="16" y1="214" x2="624" y2="214" stroke="#000000" stroke-width="2.5"/>
+  <text x="320" y="246" text-anchor="middle" fill="#000000" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="800">Health Canada  /  Santé Canada</text>
+</svg>`;
+
+    return (
+      <section style={{ background: "linear-gradient(135deg, #2b0b0e 0%, #991b1b 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(252,165,165,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(220,38,38,0.28)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Health Canada 2026 FOP Mandate (SOR/2022-168) · Bilingual Magnifying-Glass Symbol Builder</span>
+        </div>
+        <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
+          <span>Live Canada Front-of-Package (FOP) &quot;High in / Élevé en&quot; Nutrition Symbol Generator</span>
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
+              <span>Product Name</span>
+              <input value={caProduct} onChange={(e) => setCaProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #ef4444", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+            </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 13.5 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={caSatFat} onChange={(e) => setCaSatFat(e.target.checked)} /><span>Sat fat / Gras sat. (≥15% DV)</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={caSugars} onChange={(e) => setCaSugars(e.target.checked)} /><span>Sugars / Sucres (≥15% DV)</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={caSodium} onChange={(e) => setCaSodium(e.target.checked)} /><span>Sodium (≥15% DV)</span></label>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 270, "avery-5163", "canada-fop-nutrition-symbol.pdf", "Health Canada FOP Symbol")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 300 DPI Sheet PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "canada-fop-high-in-symbol.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
+          </div>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="270"', 'style="width:100%;height:auto;display:block;"') }} />
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (slug === "eu-gpsr-product-safety-label-maker") {
     const warnObj = GPSR_WARNINGS[gLang] || GPSR_WARNINGS.en;
@@ -106,44 +694,29 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>Product Name &amp; Model #</span>
-              <input value={gProduct} onChange={(e) => setGProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>Batch / Serial Number</span>
-              <input value={gBatch} onChange={(e) => setGBatch(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>Manufacturer Name &amp; Postal Address</span>
-              <input value={gMfg} onChange={(e) => setGMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>EU Responsible Person (EURP Name, EU Address &amp; Email)</span>
-              <input value={gEurp} onChange={(e) => setGEurp(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Product Name &amp; Model #</span><input value={gProduct} onChange={(e) => setGProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Batch / Serial Number</span><input value={gBatch} onChange={(e) => setGBatch(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Manufacturer Name &amp; Postal Address</span><input value={gMfg} onChange={(e) => setGMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>EU Responsible Person (EURP Name, EU Address &amp; Email)</span><input value={gEurp} onChange={(e) => setGEurp(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
               {Object.entries(GPSR_WARNINGS).map(([code, obj]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setGLang(code)}
-                  style={{ padding: "6px 10px", borderRadius: 8, border: gLang === code ? "2px solid #60a5fa" : "1px solid #475569", background: gLang === code ? "#1d4ed8" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                >
+                <button key={code} type="button" onClick={() => setGLang(code)} style={{ padding: "6px 10px", borderRadius: 8, border: gLang === code ? "2px solid #60a5fa" : "1px solid #475569", background: gLang === code ? "#1d4ed8" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
                   <span>{obj.label}</span>
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => downloadSvg(svg, `eu-gpsr-label-${gLang}.svg`)}
-              style={{ marginTop: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}
-            >
-              <Download size={15} aria-hidden="true" />
-              <span>Download Print-Ready GPSR Vector SVG</span>
-            </button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 360, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 21-Up A4 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14, overflow: "hidden" }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, overflow: "hidden" }}>
             <div style={{ width: "100%" }} dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="360"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -152,27 +725,21 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   }
 
   if (slug === "osha-ghs-secondary-container-label") {
-    const diamonds: string[] = [];
-    const active = [
-      oFlammable ? "FLAME" : null,
-      oIrritant ? "!" : null,
-      oCorrosive ? "CORR" : null,
-    ].filter(Boolean) as string[];
-    active.forEach((sym, i) => {
-      const cx = 490 + i * 54 - (active.length - 1) * 24;
-      const cy = 112;
-      diamonds.push(
-        `<polygon points="${cx},${cy - 34} ${cx + 34},${cy} ${cx},${cy + 34} ${cx - 34},${cy}" fill="#ffffff" stroke="#dc2626" stroke-width="5"/>` +
-          `<text x="${cx}" y="${cy + 6}" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="${sym === "!" ? 30 : 12}" font-weight="900">${sym}</text>`
-      );
+    const activeTypes: Array<"flammable" | "irritant" | "corrosive"> = [];
+    if (oFlammable) activeTypes.push("flammable");
+    if (oIrritant) activeTypes.push("irritant");
+    if (oCorrosive) activeTypes.push("corrosive");
+    const diamonds = activeTypes.map((t, i) => {
+      const cx = 568 - (activeTypes.length - 1 - i) * 76;
+      return renderGhsDiamondSvg(t, cx, 112);
     });
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340" width="640" height="340">
   <rect width="640" height="340" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
   <rect x="0" y="0" width="640" height="58" fill="${oSignal === "DANGER" ? "#dc2626" : "#d97706"}"/>
-  <text x="24" y="39" fill="#ffffff" font-family="Arial, sans-serif" font-size="28" font-weight="900">${oSignal}  ·  OSHA HCS 2024 (29 CFR 1910.1200)</text>
-  <text x="24" y="96" fill="#0f172a" font-family="Arial, sans-serif" font-size="24" font-weight="900">${escXml(oChem.slice(0, 32))}</text>
-  <text x="24" y="122" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(oCas.slice(0, 44))}</text>
+  <text x="24" y="39" fill="#ffffff" font-family="Arial, sans-serif" font-size="26" font-weight="900">${oSignal}  ·  OSHA HCS 2024 (29 CFR 1910.1200)</text>
+  <text x="24" y="96" fill="#0f172a" font-family="Arial, sans-serif" font-size="22" font-weight="900">${escXml(oChem.slice(0, 28))}</text>
+  <text x="24" y="122" fill="#475569" font-family="Courier New, monospace" font-size="13.5" font-weight="700">${escXml(oCas.slice(0, 40))}</text>
   ${diamonds.join("")}
   <line x1="24" y1="162" x2="616" y2="162" stroke="#cbd5e1" stroke-width="2"/>
   <text x="24" y="190" fill="#991b1b" font-family="Arial, sans-serif" font-size="14" font-weight="800">HAZARD &amp; PRECAUTIONARY STATEMENTS:</text>
@@ -186,21 +753,15 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
       <section style={{ background: "linear-gradient(135deg, #271212 0%, #7f1d1d 55%, #18181b 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(248,113,113,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(239,68,68,0.26)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
-          <span>US OSHA HCS 2024 (29 CFR 1910.1200) · Live Secondary Container GHS Builder</span>
+          <span>US OSHA HCS 2024 (29 CFR 1910.1200) · Authentic Vector GHS Pictogram Builder</span>
         </div>
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live OSHA Secondary Container Spray-Bottle &amp; Drum GHS Label Generator</span>
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
-              <span>Chemical / Product Identifier</span>
-              <input value={oChem} onChange={(e) => setOChem(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
-              <span>CAS # / Workplace Department</span>
-              <input value={oCas} onChange={(e) => setOCas(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
-            </label>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>Chemical / Product Identifier</span><input value={oChem} onChange={(e) => setOChem(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>CAS # / Workplace Department</span><input value={oCas} onChange={(e) => setOCas(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" onClick={() => setOSignal("DANGER")} style={{ padding: "6px 12px", borderRadius: 8, background: oSignal === "DANGER" ? "#dc2626" : "#27272a", color: "#fff", border: "1px solid #f87171", fontWeight: 800, cursor: "pointer" }}><span>DANGER</span></button>
               <button type="button" onClick={() => setOSignal("WARNING")} style={{ padding: "6px 12px", borderRadius: 8, background: oSignal === "WARNING" ? "#d97706" : "#27272a", color: "#fff", border: "1px solid #fbbf24", fontWeight: 800, cursor: "pointer" }}><span>WARNING</span></button>
@@ -208,16 +769,19 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={oIrritant} onChange={(e) => setOIrritant(e.target.checked)} /><span>GHS07 Exclamation</span></label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={oCorrosive} onChange={(e) => setOCorrosive(e.target.checked)} /><span>GHS05 Corrosive</span></label>
             </div>
-            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
-              <span>SDS Section 2 Hazard &amp; Precautionary Statements</span>
-              <input value={oHazard} onChange={(e) => setOHazard(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} />
-            </label>
-            <button type="button" onClick={() => downloadSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
-              <Download size={15} aria-hidden="true" />
-              <span>Download OSHA GHS Label Vector SVG</span>
-            </button>
+            <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>SDS Section 2 Hazard &amp; Precautionary Statements</span><input value={oHazard} onChange={(e) => setOHazard(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 340, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 10-Up Avery 5163 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="340"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -234,37 +798,29 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         : "NOTICE PAPIER → BAC DE TRI PAPIER (FR)";
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280">
   <rect width="640" height="280" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
-  <rect x="18" y="18" width="94" height="94" rx="10" fill="#0f172a"/>
-  <text x="65" y="54" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="14" font-weight="800">FR</text>
-  <text x="65" y="84" text-anchor="middle" fill="#38bdf8" font-family="Arial, sans-serif" font-size="13" font-weight="700">TRIMAN</text>
+  ${renderTrimanVectorSvg(18, 18)}
   <text x="132" y="48" fill="#0f172a" font-family="Arial, sans-serif" font-size="22" font-weight="900">PENSEZ AU TRI !  ·  INFO-TRI FRANCE</text>
-  <text x="132" y="76" fill="#0369a1" font-family="Arial, sans-serif" font-size="15" font-weight="700">${escXml(streamCopy)}</text>
+  <text x="132" y="76" fill="#0369a1" font-family="Arial, sans-serif" font-size="14.5" font-weight="700">${escXml(streamCopy)}</text>
   <text x="132" y="102" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(tIdu)}</text>
   <line x1="18" y1="132" x2="622" y2="132" stroke="#cbd5e1" stroke-width="2"/>
   <text x="24" y="166" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="700">${escXml(tBrand)}</text>
-  <text x="24" y="196" fill="#334155" font-family="Arial, sans-serif" font-size="13.5">Loi AGEC (Art. L541-9-3 Code de l'environnement) — Consigne pouvant varier localement : www.consignesdetri.fr</text>
+  <text x="24" y="196" fill="#334155" font-family="Arial, sans-serif" font-size="13.5">Loi AGEC (Art. L541-9-3 Code de l&apos;environnement) — Consigne pouvant varier localement : www.consignesdetri.fr</text>
   <rect x="24" y="216" width="592" height="42" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
-  <text x="40" y="242" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="800">✓ VERIFY OFFICIAL CITEO / REFASHION VECTOR SPECS BEFORE MASS PACKAGING PRINT</text>
+  <text x="40" y="242" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="800">✓ TRIMAN VECTOR PICTOGRAM + INFO-TRI · CITEO / REFASHION READY</text>
 </svg>`;
     return (
       <section style={{ background: "linear-gradient(135deg, #06282e 0%, #0f766e 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.4)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(20,184,166,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#99f6e4", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
-          <span>France AGEC Law · EPR Triman &amp; Info-Tri Layout Builder</span>
+          <span>France AGEC Law · Vector Triman &amp; Info-Tri Sorting Layout Builder</span>
         </div>
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live France EPR Triman &amp; Info-Tri Sorting Block Generator</span>
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-              <span>Brand &amp; Packaging Description</span>
-              <input value={tBrand} onChange={(e) => setTBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-              <span>French EPR Unique Identifier (IDU)</span>
-              <input value={tIdu} onChange={(e) => setTIdu(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} />
-            </label>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}><span>Brand &amp; Packaging Description</span><input value={tBrand} onChange={(e) => setTBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}><span>French EPR Unique Identifier (IDU)</span><input value={tIdu} onChange={(e) => setTIdu(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", gap: 8 }}>
               {(["emballage", "textile", "papier"] as const).map((st) => (
                 <button key={st} type="button" onClick={() => setTStream(st)} style={{ padding: "6px 12px", borderRadius: 8, background: tStream === st ? "#0d9488" : "#042f2e", color: "#fff", border: "1px solid #5eead4", fontWeight: 700, cursor: "pointer", textTransform: "capitalize" }}>
@@ -272,12 +828,18 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => downloadSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
-              <Download size={15} aria-hidden="true" />
-              <span>Download Info-Tri Layout SVG</span>
-            </button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 280, "avery-l7160", `france-epr-triman-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 21-Up A4 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="280"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -287,17 +849,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
 
   if (slug === "eu-ce-ukca-compliance-product-label") {
     const marks: string[] = [];
-    let mx = 34;
+    let mx = 30;
     if (cShowCe) {
-      marks.push(`<rect x="${mx}" y="176" width="84" height="58" rx="8" fill="#0f172a"/><text x="${mx + 42}" y="216" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="34" font-weight="900">CE</text>`);
-      mx += 98;
+      marks.push(renderOfficialCeSvg(mx, 174));
+      mx += 108;
     }
     if (cShowUkca) {
-      marks.push(`<rect x="${mx}" y="176" width="112" height="58" rx="8" fill="#1e293b"/><text x="${mx + 56}" y="213" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="24" font-weight="900">UKCA</text>`);
-      mx += 126;
+      marks.push(renderOfficialUkcaSvg(mx, 174));
+      mx += 92;
     }
     if (cShowWeee) {
-      marks.push(`<rect x="${mx}" y="176" width="128" height="58" rx="8" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/><text x="${mx + 64}" y="202" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="800">WEEE 2012/19</text><text x="${mx + 64}" y="220" text-anchor="middle" fill="#b91c1c" font-family="Arial, sans-serif" font-size="11.5" font-weight="700">NO HOUSEHOLD BIN</text>`);
+      marks.push(renderOfficialWeeeSvg(mx, 174));
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 270" width="640" height="270">
   <rect width="640" height="270" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
@@ -312,32 +874,32 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
       <section style={{ background: "linear-gradient(135deg, #18181b 0%, #334155 60%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(148,163,184,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(148,163,184,0.2)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#e2e8f0", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
-          <span>EU CE + UK UKCA + WEEE · Live Rating Nameplate Builder</span>
+          <span>EU CE + UK UKCA + WEEE · Official Geometric Vector Nameplate Builder</span>
         </div>
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live EU CE / UKCA Product Conformity Nameplate Generator</span>
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>Model &amp; Electrical / Technical Rating</span>
-              <input value={cModel} onChange={(e) => setCModel(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}>
-              <span>Manufacturer &amp; Origin Line</span>
-              <input value={cMfg} onChange={(e) => setCMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Model &amp; Electrical / Technical Rating</span><input value={cModel} onChange={(e) => setCModel(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
+            <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Manufacturer &amp; Origin Line</span><input value={cMfg} onChange={(e) => setCMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 13 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowCe} onChange={(e) => setCShowCe(e.target.checked)} /><span>CE Mark</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowCe} onChange={(e) => setCShowCe(e.target.checked)} /><span>CE Geometric Mark</span></label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowUkca} onChange={(e) => setCShowUkca(e.target.checked)} /><span>UKCA Mark</span></label>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowWeee} onChange={(e) => setCShowWeee(e.target.checked)} /><span>WEEE Notice</span></label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowWeee} onChange={(e) => setCShowWeee(e.target.checked)} /><span>WEEE Wheelie Bin</span></label>
             </div>
-            <button type="button" onClick={() => downloadSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
-              <Download size={15} aria-hidden="true" />
-              <span>Download CE / UKCA Nameplate SVG</span>
-            </button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 270, "avery-l7160", "ce-ukca-compliance-nameplate.pdf", "CE UKCA Nameplate")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 21-Up A4 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="270"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -406,44 +968,30 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <label style={{ fontSize: 12, color: "#a7f3d0", display: "grid", gap: 4 }}>
-              <span>Header Banner Text (Italian)</span>
-              <input value={conaiBrand} onChange={(e) => setConaiBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #10b981", background: "#022c22", color: "#fff", fontSize: 14 }} />
-            </label>
-            <div style={{ fontSize: 12, color: "#a7f3d0", fontWeight: 700 }}>
-              <span>Select up to 4 Packaging Components (Decision 97/129/EC):</span>
-            </div>
+            <label style={{ fontSize: 12, color: "#a7f3d0", display: "grid", gap: 4 }}><span>Header Banner Text (Italian)</span><input value={conaiBrand} onChange={(e) => setConaiBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #10b981", background: "#022c22", color: "#fff", fontSize: 14 }} /></label>
+            <div style={{ fontSize: 12, color: "#a7f3d0", fontWeight: 700 }}><span>Select up to 4 Packaging Components (Decision 97/129/EC):</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
               {CONAI_ITEMS.map((item) => {
                 const on = conaiSelected.includes(item.id);
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => toggleConai(item.id)}
-                    style={{
-                      padding: "7px 9px",
-                      borderRadius: 8,
-                      border: on ? "2px solid #34d399" : "1px solid #334155",
-                      background: on ? "rgba(16,185,129,0.28)" : "#0f172a",
-                      color: "#fff",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                  >
+                  <button key={item.id} type="button" onClick={() => toggleConai(item.id)} style={{ padding: "7px 9px", borderRadius: 8, border: on ? "2px solid #34d399" : "1px solid #334155", background: on ? "rgba(16,185,129,0.28)" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, textAlign: "left", cursor: "pointer" }}>
                     <span>{item.code} · {item.stream}</span>
                   </button>
                 );
               })}
             </div>
-            <button type="button" onClick={() => downloadSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
-              <Download size={15} aria-hidden="true" />
-              <span>Download CONAI Packaging Label SVG</span>
-            </button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 310, "avery-l7160", "italy-conai-packaging-label.pdf", "Italy CONAI Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 21-Up A4 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="310"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -480,72 +1028,42 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
 </svg>`;
 
     return (
-      <section style={{ background: "linear-gradient(135deg, #082f49 0%, #115e59 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.45)" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(20,184,166,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#99f6e4", marginBottom: 10 }}>
+      <section style={{ background: "linear-gradient(135deg, #0b2436 0%, #0f3d5e 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(56,189,248,0.45)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(14,165,233,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bae6fd", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
-          <span>EU PPWR (2025/40) &amp; ESPR DPP · Live Scannable GS1 Digital Link QR Engine</span>
+          <span>EU PPWR (2025/40) &amp; ESPR DPP · Real Scannable GS1 Digital Link QR Builder</span>
         </div>
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
-          <span>Live EU Digital Product Passport (DPP) &amp; PPWR QR Label Generator</span>
+          <span>Live EU Digital Product Passport (DPP) Scannable QR Label Generator</span>
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
-          <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <div style={{ display: "grid", gap: 9 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {(["battery", "textile", "electronics", "packaging"] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setDppCategory(cat)}
-                  style={{ padding: "6px 10px", borderRadius: 8, border: dppCategory === cat ? "2px solid #2dd4bf" : "1px solid #334155", background: dppCategory === cat ? "#0f766e" : "#0f172a", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", textTransform: "capitalize" }}
-                >
+                <button key={cat} type="button" onClick={() => setDppCategory(cat)} style={{ padding: "6px 11px", borderRadius: 8, background: dppCategory === cat ? "#0284c7" : "#0f172a", color: "#fff", border: "1px solid #38bdf8", fontWeight: 700, fontSize: 12, cursor: "pointer", textTransform: "capitalize" }}>
                   <span>{cat}</span>
                 </button>
               ))}
             </div>
-            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-              <span>Product Name / Model</span>
-              <input value={dppProduct} onChange={(e) => setDppProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
-            </label>
+            <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>Product / Model Name</span><input value={dppProduct} onChange={(e) => setDppProduct(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-                <span>GTIN-14</span>
-                <input
-                  value={dppGtin}
-                  onChange={(e) => {
-                    const g = e.target.value;
-                    setDppGtin(g);
-                    setDppResolver(`https://id.gs1.org/01/${g.replace(/[^0-9]/g, "")}/21/${dppSerial}`);
-                  }}
-                  style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }}
-                />
-              </label>
-              <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-                <span>Serial / Batch (AI 21)</span>
-                <input
-                  value={dppSerial}
-                  onChange={(e) => {
-                    const s = e.target.value;
-                    setDppSerial(s);
-                    setDppResolver(`https://id.gs1.org/01/${cleanGtin}/21/${s}`);
-                  }}
-                  style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 14 }}
-                />
-              </label>
+              <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>GTIN (14 digits)</span><input value={dppGtin} onChange={(e) => { setDppGtin(e.target.value); setDppResolver(`https://id.gs1.org/01/${e.target.value.replace(/[^0-9]/g, "")}/21/${dppSerial}`); }} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
+              <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>Batch / Serial (21)</span><input value={dppSerial} onChange={(e) => { setDppSerial(e.target.value); setDppResolver(`https://id.gs1.org/01/${dppGtin.replace(/[^0-9]/g, "")}/21/${e.target.value}`); }} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
             </div>
-            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-              <span>DPP QR URL (GS1 Digital Link or Custom Resolver)</span>
-              <input value={dppResolver} onChange={(e) => setDppResolver(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 13 }} />
-            </label>
-            <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}>
-              <span>PPWR Recycled Content &amp; Packaging Code</span>
-              <input value={dppRecycled} onChange={(e) => setDppRecycled(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #14b8a6", background: "#0f172a", color: "#fff", fontSize: 13 }} />
-            </label>
-            <button type="button" onClick={() => downloadSvg(svg, `eu-dpp-ppwr-${dppCategory}-${cleanGtin}.svg`)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 16px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
-              <Download size={15} aria-hidden="true" />
-              <span>Download Scannable EU DPP / PPWR SVG</span>
-            </button>
+            <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>GS1 Digital Link / DPP Passport URL (encoded in QR)</span><input value={dppResolver} onChange={(e) => setDppResolver(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
+            <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>PPWR Recycled Content / Material Statement</span><input value={dppRecycled} onChange={(e) => setDppRecycled(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 280, "avery-l7160", `eu-dpp-qr-label-${dppCategory}.pdf`, "EU DPP QR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#0ea5e9", color: "#082f49", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+                <FileText size={15} aria-hidden="true" />
+                <span>Download 21-Up A4 PDF</span>
+              </button>
+              <button type="button" onClick={() => downloadSvg(svg, `eu-dpp-qr-label-${dppCategory}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                <Download size={15} aria-hidden="true" />
+                <span>Download Vector SVG</span>
+              </button>
+            </div>
           </div>
-          <div style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="280"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>

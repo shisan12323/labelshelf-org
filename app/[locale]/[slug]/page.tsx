@@ -918,6 +918,7 @@ export default async function EuLocalizedLabelInnerPage({
         initialJurisdiction="eu"
         initialSheetTemplate="avery-l7160"
         initialConfig={page.defaultConfig}
+        locale={page.locale}
       />
 
       {orderedBodySections}

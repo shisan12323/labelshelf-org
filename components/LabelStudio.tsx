@@ -19,7 +19,217 @@ interface LabelStudioProps {
   initialJurisdiction?: LabelJurisdiction;
   initialSheetTemplate?: SheetTemplateId;
   initialConfig?: LabelPresetConfig;
+  locale?: string;
 }
+
+const EU_LMIV_LABELS: Record<
+  string,
+  {
+    header: string;
+    per100: string;
+    perServ: (g: number) => string;
+    energy: string;
+    fat: string;
+    satFat: string;
+    carbs: string;
+    sugars: string;
+    fiber: string;
+    protein: string;
+    salt: string;
+    ingredients: string;
+    allergenLabel: string;
+    noneWord: string;
+    regFooter: string;
+  }
+> = {
+  en: {
+    header: "Nutrition Information",
+    per100: "Per 100g",
+    perServ: (g) => `Per ${g}g`,
+    energy: "Energy",
+    fat: "Fat",
+    satFat: "  of which saturates",
+    carbs: "Carbohydrate",
+    sugars: "  of which sugars",
+    fiber: "Fibre",
+    protein: "Protein",
+    salt: "Salt (Na × 2.5)",
+    ingredients: "Ingredients (EU-14 allergens in CAPS):",
+    allergenLabel: "EU-14 ALLERGENS",
+    noneWord: "NONE",
+    regFooter: "Regulation (EU) No 1169/2011",
+  },
+  de: {
+    header: "Nährwertdeklaration",
+    per100: "Pro 100 g",
+    perServ: (g) => `Pro ${g} g`,
+    energy: "Brennwert",
+    fat: "Fett",
+    satFat: "  davon gesättigte Fettsäuren",
+    carbs: "Kohlenhydrate",
+    sugars: "  davon Zucker",
+    fiber: "Ballaststoffe",
+    protein: "Eiweiß",
+    salt: "Salz (Na × 2,5)",
+    ingredients: "Zutaten (EU-14 Allergene in GROSSBUCHSTABEN):",
+    allergenLabel: "EU-14 ALLERGENE",
+    noneWord: "KEINE",
+    regFooter: "Verordnung (EU) Nr. 1169/2011 (LMIV)",
+  },
+  fr: {
+    header: "Valeurs nutritionnelles",
+    per100: "Pour 100 g",
+    perServ: (g) => `Par ${g} g`,
+    energy: "Énergie",
+    fat: "Matières grasses",
+    satFat: "  dont acides gras saturés",
+    carbs: "Glucides",
+    sugars: "  dont sucres",
+    fiber: "Fibres alimentaires",
+    protein: "Protéines",
+    salt: "Sel (Na × 2,5)",
+    ingredients: "Ingrédients (allergènes UE-14 en MAJUSCULES) :",
+    allergenLabel: "ALLERGÈNES UE-14",
+    noneWord: "AUCUN",
+    regFooter: "Règlement (UE) n° 1169/2011 (INCO)",
+  },
+  es: {
+    header: "Información nutricional",
+    per100: "Por 100 g",
+    perServ: (g) => `Por ${g} g`,
+    energy: "Valor energético",
+    fat: "Grasas",
+    satFat: "  de las cuales saturadas",
+    carbs: "Hidratos de carbono",
+    sugars: "  de los cuales azúcares",
+    fiber: "Fibra alimentaria",
+    protein: "Proteínas",
+    salt: "Sal (Na × 2,5)",
+    ingredients: "Ingredientes (alérgenos UE-14 en MAYÚSCULAS):",
+    allergenLabel: "ALÉRGENOS UE-14",
+    noneWord: "NINGUNO",
+    regFooter: "Reglamento (UE) n.º 1169/2011",
+  },
+  it: {
+    header: "Dichiarazione nutrizionale",
+    per100: "Per 100 g",
+    perServ: (g) => `Per ${g} g`,
+    energy: "Energia",
+    fat: "Grassi",
+    satFat: "  di cui acidi grassi saturi",
+    carbs: "Carboidrati",
+    sugars: "  di cui zuccheri",
+    fiber: "Fibre",
+    protein: "Proteine",
+    salt: "Sale (Na × 2,5)",
+    ingredients: "Ingredienti (allergeni UE-14 in MAIUSCOLO):",
+    allergenLabel: "ALLERGENI UE-14",
+    noneWord: "NESSUNO",
+    regFooter: "Regolamento (UE) n. 1169/2011",
+  },
+  pl: {
+    header: "Wartość odżywcza",
+    per100: "W 100 g",
+    perServ: (g) => `W ${g} g`,
+    energy: "Wartość energetyczna",
+    fat: "Tłuszcz",
+    satFat: "  w tym kwasy nasycone",
+    carbs: "Węglowodany",
+    sugars: "  w tym cukry",
+    fiber: "Błonnik",
+    protein: "Białko",
+    salt: "Sól (Na × 2,5)",
+    ingredients: "Składniki (alergeny UE-14 WIELKIMI LITERAMI):",
+    allergenLabel: "ALERGENY UE-14",
+    noneWord: "BRAK",
+    regFooter: "Rozporządzenie (UE) nr 1169/2011",
+  },
+  nl: {
+    header: "Voedingswaarden",
+    per100: "Per 100 g",
+    perServ: (g) => `Per ${g} g`,
+    energy: "Energie",
+    fat: "Vetten",
+    satFat: "  waarvan verzadigde vetzuren",
+    carbs: "Koolhydraten",
+    sugars: "  waarvan suikers",
+    fiber: "Vezels",
+    protein: "Eiwitten",
+    salt: "Zout (Na × 2,5)",
+    ingredients: "Ingrediënten (EU-14 allergenen in HOOFDLETTERS):",
+    allergenLabel: "EU-14 ALLERGENEN",
+    noneWord: "GEEN",
+    regFooter: "Verordening (EU) nr. 1169/2011",
+  },
+  sv: {
+    header: "Näringsvärde",
+    per100: "Per 100 g",
+    perServ: (g) => `Per ${g} g`,
+    energy: "Energi",
+    fat: "Fett",
+    satFat: "  varav mättat fett",
+    carbs: "Kolhydrat",
+    sugars: "  varav sockerarter",
+    fiber: "Fiber",
+    protein: "Protein",
+    salt: "Salt (Na × 2,5)",
+    ingredients: "Ingredienser (EU-14 allergener i VERSALER):",
+    allergenLabel: "EU-14 ALLERGENER",
+    noneWord: "INGA",
+    regFooter: "Förordning (EU) nr 1169/2011",
+  },
+  nb: {
+    header: "Næringsinnhold",
+    per100: "Per 100 g",
+    perServ: (g) => `Per ${g} g`,
+    energy: "Energi",
+    fat: "Fett",
+    satFat: "  hvorav mettede fettsyrer",
+    carbs: "Karbohydrater",
+    sugars: "  hvorav sukkerarter",
+    fiber: "Kostfiber",
+    protein: "Protein",
+    salt: "Salt (Na × 2,5)",
+    ingredients: "Ingredienser (EU-14 allergener i STORE BOKSTAVER):",
+    allergenLabel: "EU-14 ALLERGENER",
+    noneWord: "INGEN",
+    regFooter: "Forordning (EU) nr. 1169/2011",
+  },
+  da: {
+    header: "Næringsindhold",
+    per100: "Pr. 100 g",
+    perServ: (g) => `Pr. ${g} g`,
+    energy: "Energi",
+    fat: "Fedt",
+    satFat: "  heraf mættede fedtsyrer",
+    carbs: "Kulhydrat",
+    sugars: "  heraf sukkerarter",
+    fiber: "Kostfibre",
+    protein: "Protein",
+    salt: "Salt (Na × 2,5)",
+    ingredients: "Ingredienser (EU-14 allergener med VERSALER):",
+    allergenLabel: "EU-14 ALLERGENER",
+    noneWord: "INGEN",
+    regFooter: "Forordning (EU) nr. 1169/2011",
+  },
+  fi: {
+    header: "Ravintosisältö",
+    per100: "Per 100 g",
+    perServ: (g) => `Per ${g} g`,
+    energy: "Energia",
+    fat: "Rasva",
+    satFat: "  josta tyydyttynyttä",
+    carbs: "Hiilihydraatit",
+    sugars: "  joista sokereita",
+    fiber: "Ravintokuitu",
+    protein: "Proteiini",
+    salt: "Suola (Na × 2,5)",
+    ingredients: "Ainesosat (EU-14 allergeenit ISOILLA KIRJAIMILLA):",
+    allergenLabel: "EU-14 ALLERGEENIT",
+    noneWord: "EI OLE",
+    regFooter: "Asetus (EU) N:o 1169/2011",
+  },
+};
 
 const DEFAULT_CONFIG: LabelPresetConfig = {
   productName: "Maple Walnut Oat Granola",
@@ -139,7 +349,9 @@ export function LabelStudio({
   initialJurisdiction = "fda",
   initialSheetTemplate = "avery-5163",
   initialConfig,
+  locale = "en",
 }: LabelStudioProps) {
+  const euDict = EU_LMIV_LABELS[locale] || EU_LMIV_LABELS.en;
   const merged = { ...DEFAULT_CONFIG, ...initialConfig };
   const [category, setCategory] = useState<LabelCategory>(initialCategory);
   const [jurisdiction, setJurisdiction] = useState<LabelJurisdiction>(initialJurisdiction);
@@ -997,7 +1209,7 @@ export function LabelStudio({
                           className={`ls-tab ${clpHazards.includes(h) ? "ls-tab-active" : ""}`}
                           onClick={() => toggleHazard(h)}
                         >
-                          {h === "flammable" ? "GHS02 Flammable" : h === "irritant" ? "GHS07 Irritant" : "GHS09 Environment"}
+                          <span>{h === "flammable" ? "GHS02 Flammable" : h === "irritant" ? "GHS07 Irritant" : "GHS09 Environment"}</span>
                         </button>
                       ))}
                     </div>
@@ -1221,25 +1433,25 @@ export function LabelStudio({
                 </g>
               )}
 
-              {/* FOOD: EU LMIV 1169/2011 */}
+              {/* FOOD: EU LMIV 1169/2011 (11-Language Localized Table) */}
               {category === "food" && jurisdiction === "eu" && (
                 <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
                   <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
                   <text x="24" y="38" fontSize="18" fontWeight="800">{productName.slice(0, 34)}</text>
                   <text x="24" y="56" fontSize="12" fill="#444444">{brandLine} · {netWeightText}</text>
                   <rect x="22" y="68" width="376" height="28" fill="#1f1d1a" />
-                  <text x="30" y="86" fontSize="12" fontWeight="800" fill="#ffffff">Nutrition / Nährwerte</text>
-                  <text x="285" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">Per 100g</text>
-                  <text x="390" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">Per {servingSizeG}g</text>
+                  <text x="30" y="86" fontSize="12" fontWeight="800" fill="#ffffff">{euDict.header}</text>
+                  <text x="285" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">{euDict.per100}</text>
+                  <text x="390" y="86" fontSize="12" fontWeight="800" fill="#ffffff" textAnchor="end">{euDict.perServ(servingSizeG)}</text>
                   {[
-                    ["Energy / Brennwert", `${nutrition.per100g.kj} kJ / ${nutrition.per100g.kcal} kcal`, `${nutrition.perServing.kj} kJ / ${nutrition.perServing.kcal} kcal`, true],
-                    ["Fat / Fett", `${nutrition.per100g.fatG} g`, `${nutrition.perServing.fatG} g`, true],
-                    ["  of which saturates / gesättigte", `${nutrition.per100g.satFatG} g`, `${nutrition.perServing.satFatG} g`, false],
-                    ["Carbohydrate / Kohlenhydrate", `${nutrition.per100g.carbsG} g`, `${nutrition.perServing.carbsG} g`, true],
-                    ["  of which sugars / Zucker", `${nutrition.per100g.sugarsG} g`, `${nutrition.perServing.sugarsG} g`, false],
-                    ["Fibre / Ballaststoffe", `${nutrition.per100g.fiberG} g`, `${nutrition.perServing.fiberG} g`, false],
-                    ["Protein / Eiweiß", `${nutrition.per100g.proteinG} g`, `${nutrition.perServing.proteinG} g`, true],
-                    ["Salt / Salz (Na × 2.5)", `${nutrition.per100g.saltG} g`, `${nutrition.perServing.saltG} g`, true],
+                    [euDict.energy, `${nutrition.per100g.kj} kJ / ${nutrition.per100g.kcal} kcal`, `${nutrition.perServing.kj} kJ / ${nutrition.perServing.kcal} kcal`, true],
+                    [euDict.fat, `${nutrition.per100g.fatG} g`, `${nutrition.perServing.fatG} g`, true],
+                    [euDict.satFat, `${nutrition.per100g.satFatG} g`, `${nutrition.perServing.satFatG} g`, false],
+                    [euDict.carbs, `${nutrition.per100g.carbsG} g`, `${nutrition.perServing.carbsG} g`, true],
+                    [euDict.sugars, `${nutrition.per100g.sugarsG} g`, `${nutrition.perServing.sugarsG} g`, false],
+                    [euDict.fiber, `${nutrition.per100g.fiberG} g`, `${nutrition.perServing.fiberG} g`, false],
+                    [euDict.protein, `${nutrition.per100g.proteinG} g`, `${nutrition.perServing.proteinG} g`, true],
+                    [euDict.salt, `${nutrition.per100g.saltG} g`, `${nutrition.perServing.saltG} g`, true],
                   ].map(([lbl, p100, pServ, bold], idx) => {
                     const y = 118 + idx * 30;
                     return (
@@ -1251,15 +1463,15 @@ export function LabelStudio({
                       </g>
                     );
                   })}
-                  <text x="24" y="376" fontSize="12" fontWeight="800">Ingredients / Zutaten (EU-14 allergens in CAPS):</text>
+                  <text x="24" y="376" fontSize="11.5" fontWeight="800">{euDict.ingredients}</text>
                   {wrapLines(ingredientStatementEn, 56).slice(0, 4).map((line, i) => (
                     <text key={i} x="24" y={396 + i * 16} fontSize="11.5">{line}</text>
                   ))}
                   <rect x="24" y="466" width="372" height="28" rx="4" fill="#f5f0e6" stroke="#c7bba7" />
                   <text x="32" y="484" fontSize="11" fontWeight="800">
-                    EU-14 ALLERGENS: {nutrition.detectedAllergens.eu14.join(", ") || "NONE"}
+                    {euDict.allergenLabel}: {nutrition.detectedAllergens.eu14.join(", ") || euDict.noneWord}
                   </text>
-                  <text x="24" y="514" fontSize="10.5" fill="#444444">Regulation (EU) No 1169/2011 · {batchCode}</text>
+                  <text x="24" y="514" fontSize="10.5" fill="#444444">{euDict.regFooter} · {batchCode}</text>
                 </g>
               )}
 
@@ -1705,9 +1917,11 @@ export function LabelStudio({
                 disabled={busy}
                 onClick={() => handleExportPdf(true)}
               >
-                {isUnlocked
-                  ? "Download Clean 300 DPI Sheet PDF"
-                  : "Unlock Clean 300 DPI Sheet PDF (1 Credit)"}
+                <span>
+                  {isUnlocked
+                    ? "Download Clean 300 DPI Sheet PDF"
+                    : "Unlock Clean 300 DPI Sheet PDF (1 Credit)"}
+                </span>
               </button>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

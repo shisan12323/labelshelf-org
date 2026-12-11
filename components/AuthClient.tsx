@@ -117,7 +117,7 @@ export function AuthClient() {
         {error && <div className="ls-notice ls-notice-err">{error}</div>}
 
         <button type="submit" className="ls-btn ls-btn-primary" disabled={busy}>
-          {busy ? "Please wait..." : mode === "register" ? "Create Account (10 Welcome Credits)" : "Sign In"}
+          <span>{busy ? "Please wait..." : mode === "register" ? "Create Account (2 Free Trial Credits)" : "Sign In"}</span>
         </button>
       </form>
 
@@ -126,7 +126,7 @@ export function AuthClient() {
       </div>
 
       <button type="button" className="ls-btn ls-btn-olive" style={{ width: "100%" }} disabled={busy} onClick={handleGuest}>
-        Continue with Instant Guest Session (10 Free Credits)
+        <span>Continue with Instant Guest Session (2 Free Trial Credits)</span>
       </button>
     </div>
   );

@@ -2570,8 +2570,8 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
 ];
 
 export const EU_LOCALIZED_HREFLANG_LANGUAGES: Record<string, string> = {
-  "x-default": "https://labelshelf.org/",
-  en: "https://labelshelf.org/",
+  "x-default": "https://labelshelf.org/labels/eu-lmiv-nutrition-table-generator",
+  en: "https://labelshelf.org/labels/eu-lmiv-nutrition-table-generator",
   ...Object.fromEntries(
     EU_LOCALIZED_PAGES.map((p) => [p.locale, `https://labelshelf.org/${p.locale}/${p.slug}`])
   ),

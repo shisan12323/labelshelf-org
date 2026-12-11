@@ -236,7 +236,7 @@ function encodeQrMatrix(text: string): { size: number; modules: Uint8Array } {
   setMod(7, 8, ((fmtBits >> 6) & 1) === 1, true);
   for (let i = 9; i < 15; i++) setMod(14 - i, 8, ((fmtBits >> (14 - i)) & 1) === 1, true);
   for (let i = 0; i < 8; i++) setMod(8, size - 1 - i, ((fmtBits >> i) & 1) === 1, true);
-  for (let i = 0; i < 7; i++) setMod(size - 7 + i, 8, ((fmtBits >> (14 - i)) & 1) === 1, true);
+  for (let i = 0; i < 7; i++) setMod(size - 1 - i, 8, ((fmtBits >> (14 - i)) & 1) === 1, true);
 
   return { size, modules };
 }

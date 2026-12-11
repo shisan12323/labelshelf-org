@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import Script from "next/script";
 import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { GoogleTranslateDomGuard } from "@/components/GoogleTranslateDomGuard";
@@ -35,7 +37,11 @@ export const metadata: Metadata = {
   description:
     "Calculate official USDA, BLS 4.0 & MEXT nutrition facts, auto-bold US/EU/Japan allergens, design ASTM/CLP candle, INCI soap & ISO garment care labels, and print 300 DPI Avery or A-One sheets.",
   icons: {
-    icon: "/icon.svg",
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: ["/favicon.ico"],
   },
   openGraph: {
     type: "website",
@@ -49,10 +55,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const h = await headers();
+  const lang = h.get("x-site-locale") || "en";
+  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "";
+
   return (
-    <html lang="en" className={`${lsDisplay.variable} ${lsSans.variable} ${lsMono.variable}`}>
+    <html lang={lang} className={`${lsDisplay.variable} ${lsSans.variable} ${lsMono.variable}`}>
       <body>
+        {gaId ? (
+          <>
+            <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
+            <Script id="ls-ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`}</Script>
+          </>
+        ) : null}
         <GoogleTranslateDomGuard />
         <SiteHeader />
         <main style={{ flex: 1 }}>{children}</main>

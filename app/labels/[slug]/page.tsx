@@ -6,6 +6,8 @@ import { GovComplianceLabelBuilder } from "@/components/GovComplianceLabelBuilde
 import { LabelStudio } from "@/components/LabelStudio";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
+import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
+import { EU_LOCALIZED_HREFLANG_LANGUAGES } from "@/lib/eu-localized-labels";
 import { getLabelRichContent } from "@/lib/label-inner-content";
 import { getPresetBySlug, getRelatedPresets, LABEL_PRESETS } from "@/lib/label-presets";
 
@@ -26,7 +28,10 @@ export async function generateMetadata({
   return {
     title: preset.title,
     description: preset.metaDescription,
-    alternates: { canonical },
+    alternates:
+      preset.slug === "eu-lmiv-nutrition-table-generator"
+        ? { canonical, languages: EU_LOCALIZED_HREFLANG_LANGUAGES }
+        : { canonical },
     openGraph: {
       title: preset.title,
       description: preset.metaDescription,
@@ -948,12 +953,15 @@ export default async function LabelPresetPage({
 
       <GovComplianceLabelBuilder slug={preset.slug} />
 
-      <LabelStudio
-        initialCategory={preset.category}
-        initialJurisdiction={preset.jurisdiction}
-        initialSheetTemplate={preset.sheetTemplate}
-        initialConfig={preset.defaultConfig}
-      />
+      {!DEDICATED_COMPLIANCE_SLUGS.has(preset.slug) && (
+        <LabelStudio
+          initialCategory={preset.category}
+          initialJurisdiction={preset.jurisdiction}
+          initialSheetTemplate={preset.sheetTemplate}
+          initialConfig={preset.defaultConfig}
+          locale={preset.slug === "german-naehrwerttabelle-bls-rechner" ? "de" : "en"}
+        />
+      )}
 
       {orderedBodySections}
 

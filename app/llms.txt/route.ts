@@ -13,6 +13,7 @@ export function GET() {
     "- [One-Time Credit Packs](https://labelshelf.org/pricing): Maker ($9/30), Kitchen ($24/100), Brand ($59/300) non-expiring credits.",
     "- [About & Nutrition Data Sources](https://labelshelf.org/about): USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT attribution.",
     "- [Contact](https://labelshelf.org/contact): support@labelshelf.org",
+    "- [Full Site Reference (llms-full.txt)](https://labelshelf.org/llms-full.txt): Extended technical specification and compliance matrix.",
     "",
     "## Localized Landing Pages (13 Locales)",
     "- [English](https://labelshelf.org/)",
@@ -25,7 +26,7 @@ export function GET() {
       (p) => `- [${p.countryNative} — ${p.h1}](https://labelshelf.org/${p.locale}/${p.slug}): ${p.subtitle}`
     ),
     "",
-    "## 28 Compliance Label Templates",
+    `## ${LABEL_PRESETS.length} Compliance Label Templates`,
     ...LABEL_PRESETS.map((p) => `- [${p.h1}](https://labelshelf.org/labels/${p.slug}): ${p.subtitle}`),
   ];
 

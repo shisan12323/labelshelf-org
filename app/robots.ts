@@ -8,6 +8,11 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         disallow: ["/api/", "/library", "/auth"],
       },
+      {
+        userAgent: ["OAI-SearchBot", "ChatGPT-User", "GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"],
+        allow: "/",
+        disallow: ["/api/", "/library", "/auth"],
+      },
     ],
     sitemap: "https://labelshelf.org/sitemap.xml",
     host: "https://labelshelf.org",
