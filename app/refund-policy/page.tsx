@@ -15,8 +15,8 @@ export default function RefundPolicyPage() {
         <p className="ls-subtitle">Effective Date: December 9, 2026 · Operator: LabelShelf (labelshelf.org)</p>
       </section>
       <div className="ls-card" style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 14 }}>
-        <h2 className="ls-h3">1. Unused Credit Pack Refunds</h2>
-        <p>If you purchased a Maker, Kitchen, or Brand credit pack on LabelShelf and have not spent any credits from that pack, you may request a full refund within 14 days of purchase.</p>
+        <h2 className="ls-h3">1. 7-Day 100% Money-Back Guarantee</h2>
+        <p>If you purchased a Maker, Kitchen, or Brand credit pack on LabelShelf and the clean 300 DPI export does not fit your packaging or printer workflow — or if you have unused credits — email us within 7 calendar days for a full refund.</p>
         <h2 className="ls-h3">2. Technical Export Issues</h2>
         <p>If a credit was deducted due to a technical export error or corrupted file, contact <a href="mailto:support@labelshelf.org" style={{ color: "var(--ls-accent)", fontWeight: 700 }}>support@labelshelf.org</a> with your order reference and we will promptly restore the credit or issue a proportional refund.</p>
         <h2 className="ls-h3">3. Processing Window</h2>

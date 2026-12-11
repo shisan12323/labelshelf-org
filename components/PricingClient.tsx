@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/credit-packs";
+import { getAttribution, trackFunnelEvent } from "@/lib/tracking";
 
 export function PricingClient() {
   const [busyPack, setBusyPack] = useState<string | null>(null);
@@ -10,11 +11,16 @@ export function PricingClient() {
   const handleCheckout = async (pack: CreditPack) => {
     setBusyPack(pack.id);
     setNotice(null);
+    trackFunnelEvent("begin_checkout", { pack_id: pack.id, value: pack.priceUsd, currency: "USD" });
     try {
       const res = await fetch("/api/credits/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packId: pack.id }),
+        body: JSON.stringify({
+          packId: pack.id,
+          returnTo: window.location.pathname || "/pricing",
+          attribution: getAttribution(),
+        }),
       });
       const data = (await res.json()) as {
         checkoutUrl?: string;
@@ -32,7 +38,7 @@ export function PricingClient() {
       }
       setNotice({
         type: "info",
-        text: data.message || "Checkout session initialized. Welcome credits remain active for clean 300 DPI exports.",
+        text: data.message || "Checkout session initialized. Contact support@labelshelf.org if checkout did not open.",
       });
     } catch {
       setNotice({ type: "err", text: "Network error while contacting checkout service." });

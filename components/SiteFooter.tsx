@@ -15,8 +15,12 @@ export function SiteFooter() {
               Compliance nutrition facts, allergen bolding, candle safety, cosmetics INCI, and garment care
               label studio with 300 DPI Avery &amp; A-One sheet imposition.
             </p>
-            <p style={{ margin: 0, fontSize: 13, color: "#bfb5a8" }}>
-              Support: <a href="mailto:support@labelshelf.org" style={{ color: "#fbbf24" }}>support@labelshelf.org</a>
+            <p style={{ margin: "0 0 8px", fontSize: 13, color: "#bfb5a8" }}>
+              Support: <a href="mailto:support@labelshelf.org" style={{ color: "#fbbf24" }}>support@labelshelf.org</a> · 7-Day 100% Money-Back Guarantee
+            </p>
+            <p style={{ margin: 0, fontSize: 11.5, color: "#a8a29e", lineHeight: 1.5, maxWidth: 340 }}>
+              Independent packaging software. Not affiliated with or endorsed by the FDA, Health Canada, FSANZ, OSHA,
+              European Commission, CONAI, or Amazon.
             </p>
           </div>
 

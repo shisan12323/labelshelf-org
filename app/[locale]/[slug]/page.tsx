@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
 import { LabelStudio } from "@/components/LabelStudio";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import {
   EU_LOCALIZED_HREFLANG_LANGUAGES,
@@ -920,6 +921,8 @@ export default async function EuLocalizedLabelInnerPage({
         initialConfig={page.defaultConfig}
         locale={page.locale}
       />
+
+      <SaasConversionShowcase />
 
       {orderedBodySections}
 

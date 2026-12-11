@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Download, FileText, ShieldCheck } from "lucide-react";
+import { PaywallModal } from "@/components/PaywallModal";
+import { trackFunnelEvent } from "@/lib/tracking";
 import { renderCode128SvgGroup } from "@/lib/code128";
 import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
 import { renderDppQrGroupSvg } from "@/lib/dpp-qr";
@@ -33,6 +35,18 @@ function downloadBlob(data: BlobPart, filename: string, mime: string) {
 function downloadSvg(svg: string, filename: string) {
   downloadBlob(svg, filename, "image/svg+xml;charset=utf-8");
 }
+
+function addWatermarkToSvg(svg: string): string {
+  const vb = svg.match(/viewBox="0 0 (\d+) (\d+)"/);
+  const w = vb ? Number(vb[1]) : 640;
+  const h = vb ? Number(vb[2]) : 300;
+  const fs = Math.max(22, Math.round(w * 0.068));
+  const overlay = `<g opacity="0.26" pointer-events="none" transform="rotate(-22 ${w / 2} ${h / 2})">` +
+    `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fs}" font-weight="900" fill="#dc2626">LABELSHELF DRAFT</text>` +
+    `</g>`;
+  return svg.replace("</svg>", `${overlay}</svg>`);
+}
+
 
 async function svgToPngBytes(svg: string, targetWidth: number, targetHeight: number): Promise<Uint8Array> {
   const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
@@ -172,6 +186,72 @@ const GPSR_WARNINGS: Record<string, { label: string; text: string }> = {
 };
 
 export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
+  const [busy, setBusy] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallLabel, setPaywallLabel] = useState("Clean 300 DPI Compliance Label & Vector SVG");
+  const [paywallFallback, setPaywallFallback] = useState<(() => void) | undefined>(undefined);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  const deductComplianceCredit = async (reason: string, label: string, fallback: () => void): Promise<boolean> => {
+    setBusy(true);
+    setExportNotice(null);
+    try {
+      const res = await fetch("/api/credits/deduct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ reason, referenceId: slug, cost: 1 }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; credits?: number; error?: string };
+      if (!res.ok) {
+        setPaywallLabel(label);
+        setPaywallFallback(() => fallback);
+        setPaywallOpen(true);
+        return false;
+      }
+      window.dispatchEvent(new Event("ls-auth-updated"));
+      setExportNotice(`✓ Clean 300 DPI export unlocked (1 credit used · Remaining balance: ${data.credits ?? 0}).`);
+      return true;
+    } catch {
+      setExportNotice("Unable to verify credits right now. Please retry.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGatedPdf = async (
+    svg: string,
+    w: number,
+    h: number,
+    templateId: SheetTemplateId,
+    filename: string,
+    title: string
+  ) => {
+    const fallbackDraft = () => {
+      void downloadSvgAsPdf(addWatermarkToSvg(svg), w, h, templateId, filename.replace(/\.pdf$/i, "-draft.pdf"), `${title} Draft`);
+      trackFunnelEvent("preview_generated", { mode: "gov-compliance-draft", slug });
+    };
+    const ok = await deductComplianceCredit(`gov_pdf_${slug}`, `${title} — Clean 300 DPI Print Sheet PDF`, fallbackDraft);
+    if (!ok) return;
+    await downloadSvgAsPdf(svg, w, h, templateId, filename, title);
+  };
+
+  const handleGatedSvg = async (svg: string, filename: string, title?: string) => {
+    const fallbackDraft = () => {
+      downloadSvg(addWatermarkToSvg(svg), filename.replace(/\.svg$/i, "-draft.svg"));
+      trackFunnelEvent("preview_generated", { mode: "gov-compliance-svg-draft", slug });
+    };
+    const ok = await deductComplianceCredit(`gov_svg_${slug}`, `${title || slug} — Clean Vector SVG`, fallbackDraft);
+    if (!ok) return;
+    downloadSvg(svg, filename);
+  };
+
+  const handleFreeDraftSvg = (svg: string, filename: string) => {
+    downloadSvg(addWatermarkToSvg(svg), filename.replace(/\.svg$/i, "-draft.svg"));
+    trackFunnelEvent("preview_generated", { mode: "gov-compliance-svg-draft", slug });
+  };
+
   // GPSR state
   const [gProduct, setGProduct] = useState("Smart Desk Lamp Pro — Model SL-2026");
   const [gBatch, setGBatch] = useState("BATCH: EU-2612-084 · S/N 884201");
@@ -264,6 +344,8 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   const [caSugars, setCaSugars] = useState(true);
   const [caSodium, setCaSodium] = useState(false);
 
+  let content: ReactNode = null;
+
   if (slug === "amazon-fba-fnsku-product-label-sheet") {
     const cleanCode = fbaCode.replace(/[^A-Za-z0-9-]/g, "").toUpperCase() || "X003K8N9P2";
     const barcodeGroup = renderCode128SvgGroup(cleanCode, 32, 22, 576, 118);
@@ -276,7 +358,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="612" y="224" text-anchor="end" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(fbaExpiry)}</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #111827 0%, #1e293b 60%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(251,191,36,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(245,158,11,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fde68a", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -310,13 +392,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               </label>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 245, "avery-5160", `amazon-fba-fnsku-${cleanCode}-30up.pdf`, `FNSKU ${cleanCode} 30-up`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 245, "avery-5160", `amazon-fba-fnsku-${cleanCode}-30up.pdf`, `FNSKU ${cleanCode} 30-up`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 30-Up Avery 5160 PDF</span>
+                <span>Clean 30-Up Avery 5160 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, `amazon-fba-fnsku-${cleanCode}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `amazon-fba-fnsku-${cleanCode}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, `amazon-fba-fnsku-${cleanCode}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -377,7 +463,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="108" y="518" fill="#475569" font-family="Arial, sans-serif" font-size="11">FSANZ Food Standards Code Std. 1.2.8 &amp; Country of Origin Labelling</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #052e16 0%, #14532d 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(250,204,21,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(250,204,21,0.2)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fef08a", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -411,13 +497,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               <input value={auIngredients} onChange={(e) => setAuIngredients(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff", fontSize: 13 }} />
             </label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 560, "single", "australia-fsanz-nip-label.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#facc15", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 460, 560, "single", "australia-fsanz-nip-label.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#facc15", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 300 DPI FSANZ PDF</span>
+                <span>Clean 300 DPI FSANZ PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -464,7 +554,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="26" y="508" fill="#64748b" font-family="Arial, sans-serif" font-size="10.5">Formatted per AAFCO Model Pet Food Regulations &amp; FDA CVM</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #271a0c 0%, #78350f 55%, #1c1917 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(251,191,36,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(245,158,11,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fde68a", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -491,13 +581,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
             </div>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Pet Ingredients Statement</span><input value={petIngredients} onChange={(e) => setPetIngredients(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff", fontSize: 13 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 540, "avery-5163", "aafco-pet-food-guaranteed-analysis.pdf", "AAFCO Guaranteed Analysis")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 460, 540, "avery-5163", "aafco-pet-food-guaranteed-analysis.pdf", "AAFCO Guaranteed Analysis")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 300 DPI Sheet PDF</span>
+                <span>Clean 300 DPI Sheet PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -545,7 +639,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="18" y="516" fill="#475569" font-family="Arial, sans-serif" font-size="11.5">${escXml(supProduct.slice(0, 56))}</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #172554 0%, #1e3a8a 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(96,165,250,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(59,130,246,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bfdbfe", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -574,13 +668,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
             </div>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Other Ingredients</span><input value={supOther} onChange={(e) => setSupOther(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 460, 540, "avery-5163", "fda-supplement-facts-21cfr10136.pdf", "Supplement Facts")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 460, 540, "avery-5163", "fda-supplement-facts-21cfr10136.pdf", "Supplement Facts")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 300 DPI Sheet PDF</span>
+                <span>Clean 300 DPI Sheet PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -622,7 +720,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="320" y="246" text-anchor="middle" fill="#000000" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="800">Health Canada  /  Santé Canada</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #2b0b0e 0%, #991b1b 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(252,165,165,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(220,38,38,0.28)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -643,13 +741,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={caSodium} onChange={(e) => setCaSodium(e.target.checked)} /><span>Sodium (≥15% DV)</span></label>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 270, "avery-5163", "canada-fop-nutrition-symbol.pdf", "Health Canada FOP Symbol")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 270, "avery-5163", "canada-fop-nutrition-symbol.pdf", "Health Canada FOP Symbol")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 300 DPI Sheet PDF</span>
+                <span>Clean 300 DPI Sheet PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "canada-fop-high-in-symbol.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "canada-fop-high-in-symbol.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "canada-fop-high-in-symbol.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -683,7 +785,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="96" y="315" fill="#1f2937" font-family="Arial, sans-serif" font-size="13">${escXml(warnObj.text.slice(66, 132))}</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #111827 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(96,165,250,0.4)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(59,130,246,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bfdbfe", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -706,13 +808,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               ))}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 360, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 360, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 21-Up A4 PDF</span>
+                <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -749,7 +855,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="38" y="295" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">SECONDARY CONTAINER — CONSULT MASTER SDS FOR FIRST AID &amp; PPE REQUIREMENTS</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #271212 0%, #7f1d1d 55%, #18181b 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(248,113,113,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(239,68,68,0.26)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -771,13 +877,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
             </div>
             <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>SDS Section 2 Hazard &amp; Precautionary Statements</span><input value={oHazard} onChange={(e) => setOHazard(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 340, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 340, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 10-Up Avery 5163 PDF</span>
+                <span>Clean 10-Up Avery 5163 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -808,7 +918,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <rect x="24" y="216" width="592" height="42" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
   <text x="40" y="242" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="800">✓ TRIMAN VECTOR PICTOGRAM + INFO-TRI · CITEO / REFASHION READY</text>
 </svg>`;
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #06282e 0%, #0f766e 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.4)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(20,184,166,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#99f6e4", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -829,13 +939,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               ))}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 280, "avery-l7160", `france-epr-triman-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 280, "avery-l7160", `france-epr-triman-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 21-Up A4 PDF</span>
+                <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -870,7 +984,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <line x1="24" y1="150" x2="616" y2="150" stroke="#cbd5e1" stroke-width="2"/>
   ${marks.join("")}
 </svg>`;
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #18181b 0%, #334155 60%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(148,163,184,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(148,163,184,0.2)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#e2e8f0", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -889,13 +1003,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={cShowWeee} onChange={(e) => setCShowWeee(e.target.checked)} /><span>WEEE Wheelie Bin</span></label>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 270, "avery-l7160", "ce-ukca-compliance-nameplate.pdf", "CE UKCA Nameplate")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 270, "avery-l7160", "ce-ukca-compliance-nameplate.pdf", "CE UKCA Nameplate")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 21-Up A4 PDF</span>
+                <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, "ce-ukca-compliance-nameplate.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -957,7 +1075,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="320" y="274" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="14" font-weight="700">Verifica le disposizioni del tuo Comune · Decisione 97/129/CE (CONAI)</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #022c22 0%, #065f46 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(52,211,153,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(16,185,129,0.24)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#a7f3d0", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -981,13 +1099,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               })}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 310, "avery-l7160", "italy-conai-packaging-label.pdf", "Italy CONAI Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 310, "avery-l7160", "italy-conai-packaging-label.pdf", "Italy CONAI Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 21-Up A4 PDF</span>
+                <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, `italy-conai-${displayItems.map((i) => i.id).join("-").toLowerCase()}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -1027,7 +1149,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="537" y="258" text-anchor="middle" fill="#0f172a" font-family="Arial, sans-serif" font-size="11.5" font-weight="800">SCAN FOR EU DPP</text>
 </svg>`;
 
-    return (
+    content = (
       <section style={{ background: "linear-gradient(135deg, #0b2436 0%, #0f3d5e 58%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(56,189,248,0.45)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(14,165,233,0.22)", padding: "4px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bae6fd", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
@@ -1053,13 +1175,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
             <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>GS1 Digital Link / DPP Passport URL (encoded in QR)</span><input value={dppResolver} onChange={(e) => setDppResolver(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
             <label style={{ fontSize: 12, color: "#bae6fd", display: "grid", gap: 3 }}><span>PPWR Recycled Content / Material Statement</span><input value={dppRecycled} onChange={(e) => setDppRecycled(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #0284c7", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" onClick={() => void downloadSvgAsPdf(svg, 640, 280, "avery-l7160", `eu-dpp-qr-label-${dppCategory}.pdf`, "EU DPP QR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#0ea5e9", color: "#082f49", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 280, "avery-l7160", `eu-dpp-qr-label-${dppCategory}.pdf`, "EU DPP QR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#0ea5e9", color: "#082f49", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
-                <span>Download 21-Up A4 PDF</span>
+                <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => downloadSvg(svg, `eu-dpp-qr-label-${dppCategory}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `eu-dpp-qr-label-${dppCategory}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
-                <span>Download Vector SVG</span>
+                <span>Clean Vector SVG (1 Credit)</span>
+              </button>
+              <button type="button" onClick={() => handleFreeDraftSvg(svg, `eu-dpp-qr-label-${dppCategory}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                <Download size={14} aria-hidden="true" />
+                <span>Free Watermarked Draft</span>
               </button>
             </div>
           </div>
@@ -1071,5 +1197,22 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
     );
   }
 
-  return null;
+  if (!content) return null;
+
+  return (
+    <>
+      {content}
+      {exportNotice && (
+        <div className="ls-notice ls-notice-ok" style={{ marginBottom: 18 }}>
+          <span>{exportNotice}</span>
+        </div>
+      )}
+      <PaywallModal
+        open={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        deliverableLabel={paywallLabel}
+        onFallbackDraft={paywallFallback}
+      />
+    </>
+  );
 }

@@ -10,7 +10,7 @@ export function GET() {
     "",
     "## Core Pages",
     "- [LabelShelf Home & Studio](https://labelshelf.org/): Interactive FDA, EU LMIV, Japan 食品表示法, ASTM/CLP, INCI & ISO 3758 label workbench.",
-    "- [One-Time Credit Packs](https://labelshelf.org/pricing): Maker ($9/30), Kitchen ($24/100), Brand ($59/300) non-expiring credits.",
+    "- [One-Time Credit Packs](https://labelshelf.org/pricing): Maker ($19/15), Kitchen ($39/60), Brand ($89/250) non-expiring credits.",
     "- [About & Nutrition Data Sources](https://labelshelf.org/about): USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT attribution.",
     "- [Contact](https://labelshelf.org/contact): support@labelshelf.org",
     "- [Full Site Reference (llms-full.txt)](https://labelshelf.org/llms-full.txt): Extended technical specification and compliance matrix.",

@@ -5,6 +5,7 @@ import { I18N_DICT, type Locale } from "@/lib/i18n";
 import { LABEL_PRESETS } from "@/lib/label-presets";
 import { SHEET_TEMPLATES } from "@/lib/pdf-sheet";
 import { LabelStudio } from "./LabelStudio";
+import { SaasConversionShowcase } from "./SaasConversionShowcase";
 
 const FEATURED_SLUGS = [
   "fda-nutrition-facts-label-maker",
@@ -40,7 +41,7 @@ const HOME_FAQS = [
   },
   {
     q: "Do I need a subscription to export clean print-ready labels?",
-    a: "No. Preview watermarked labels free anytime, or unlock clean 300 DPI single and Avery/A-One print sheets using permanent one-time credit packs starting at $9.",
+    a: "No. Preview watermarked labels and print draft proofs 100% free, or unlock clean 300 DPI single and Avery/A-One print sheets using permanent one-time credit packs starting at $19 (7-day money-back guarantee).",
   },
 ];
 
@@ -116,6 +117,8 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
       </div>
 
       <div className="ls-container">
+        <SaasConversionShowcase />
+
         {/* H2 #1: Curated Flagship Label Templates (Scalable Hub-and-Spoke) */}
         <section id="presets" className="ls-section" style={{ borderTop: "none" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>

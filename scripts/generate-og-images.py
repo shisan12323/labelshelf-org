@@ -315,9 +315,9 @@ def generate_core_images():
     img, draw = draw_base(
         "One-Time Credit Packs",
         "Pay Once Per Batch Season — Never Expires",
-        "Maker ($9 / 30 credits), Kitchen ($24 / 100 credits), Brand ($59 / 300 credits).",
+        "Maker ($19 / 15 credits), Kitchen ($39 / 60 credits), Brand ($89 / 250 credits).",
         OLIVE,
-        "labelshelf.org/pricing · 10 Free Welcome Credits Included",
+        "labelshelf.org/pricing · 7-Day 100% Money-Back Guarantee",
     )
     draw_sheet_grid_card(draw, "300 DPI Print License", 2, 5, "Avery 5160 / 5163 / 5164 / L7160 / A-One")
     img.save(OG_DIR / "pricing.png", "PNG", optimize=True)

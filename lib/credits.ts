@@ -8,11 +8,20 @@ import {
 
 export { CREDIT_PACKS, getCreditPack, type CreditPack };
 
+export function sanitizeReturnPath(raw?: string): string {
+  if (!raw || typeof raw !== "string") return "/pricing";
+  const cleaned = raw.trim().split("?")[0].split("#")[0];
+  if (!/^\/[a-zA-Z0-9/_-]{0,160}$/.test(cleaned) || cleaned.startsWith("//")) return "/pricing";
+  return cleaned || "/pricing";
+}
+
 export async function createAnywayCheckout(params: {
   userId: string;
   userEmail: string;
   pack: CreditPack;
   origin: string;
+  returnTo?: string;
+  attribution?: Record<string, string>;
 }): Promise<{ checkoutUrl?: string; orderId: string; mode: "anyway" | "manual_notice"; message?: string }> {
   const orderId = randomId("ord");
   const db = await getD1();
@@ -40,8 +49,25 @@ export async function createAnywayCheckout(params: {
       orderId,
       mode: "manual_notice",
       message:
-        "Checkout gateway credentials are being finalized for this environment. Your free welcome credits are active for immediate 300 DPI exports.",
+        "Checkout gateway credentials are being finalized for this environment. Please contact support@labelshelf.org.",
     };
+  }
+
+  const safeReturn = sanitizeReturnPath(params.returnTo);
+  const metadata: Record<string, string> = {
+    site: "labelshelf.org",
+    order_id: orderId,
+    user_id: params.userId,
+    pack_id: params.pack.id,
+    credits: String(params.pack.credits),
+    return_to: safeReturn,
+  };
+  if (params.attribution) {
+    for (const [k, v] of Object.entries(params.attribution)) {
+      if (v && /^[a-z0-9_]{2,24}$/i.test(k)) {
+        metadata[k] = String(v).slice(0, 120);
+      }
+    }
   }
 
   try {
@@ -53,15 +79,9 @@ export async function createAnywayCheckout(params: {
       currency: "USD",
       merchantReference: orderId,
       customerEmail: params.userEmail,
-      successUrl: `${params.origin}/library?checkout=success&order=${orderId}`,
-      cancelUrl: `${params.origin}/pricing?checkout=cancelled`,
-      metadata: {
-        site: "labelshelf.org",
-        order_id: orderId,
-        user_id: params.userId,
-        pack_id: params.pack.id,
-        credits: String(params.pack.credits),
-      },
+      successUrl: `${params.origin}${safeReturn}?checkout=success&order=${orderId}`,
+      cancelUrl: `${params.origin}${safeReturn}?checkout=cancelled`,
+      metadata,
     });
 
     if (db && session.sessionId) {
@@ -80,6 +100,36 @@ export async function createAnywayCheckout(params: {
       message: `${msg} Please retry shortly or contact support@labelshelf.org.`,
     };
   }
+}
+
+export async function getOrderStatusForUser(orderId: string, userId: string): Promise<{
+  found: boolean;
+  paid: boolean;
+  status: string;
+  amountCents: number;
+  packId: string;
+  credits: number;
+}> {
+  const db = await getD1();
+  if (!db) {
+    return { found: false, paid: false, status: "unknown", amountCents: 0, packId: "", credits: 0 };
+  }
+  const row = await db
+    .prepare("SELECT id, user_id, pack_id, credits, amount_cents, status FROM orders WHERE id = ?")
+    .bind(orderId)
+    .first<{ id: string; user_id: string; pack_id: string; credits: number; amount_cents: number; status: string }>();
+
+  if (!row || row.user_id !== userId) {
+    return { found: false, paid: false, status: "not_found", amountCents: 0, packId: "", credits: 0 };
+  }
+  return {
+    found: true,
+    paid: row.status === "paid",
+    status: row.status,
+    amountCents: Number(row.amount_cents || 0),
+    packId: row.pack_id || "",
+    credits: Number(row.credits || 0),
+  };
 }
 
 export async function fulfillOrderByWebhook(params: {

@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { PricingClient } from "@/components/PricingClient";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 
 export const metadata: Metadata = {
   title: "One-Time Credit Packs & Print Sheet Pricing",
   description:
-    "Simple one-time credit packs that never expire. Unlock clean unwatermarked 300 DPI Avery & A-One sticker sheet PDFs, vector SVGs, and cloud recipe backups on LabelShelf.",
+    "Simple one-time credit packs starting at $19 that never expire. Unlock clean unwatermarked 300 DPI Avery & A-One sticker sheet PDFs, vector SVGs, and cloud recipe backups on LabelShelf.",
   alternates: { canonical: "https://labelshelf.org/pricing" },
   openGraph: {
     title: "LabelShelf Pricing — One-Time Credit Packs",
-    description: "One-time 300 DPI compliance label export packs starting at $9. No recurring subscriptions.",
+    description: "One-time 300 DPI compliance label export packs starting at $19. 7-day money-back guarantee. No recurring subscriptions.",
     url: "https://labelshelf.org/pricing",
     images: [{ url: "/og/pricing.png", width: 1200, height: 630, alt: "LabelShelf One-Time Credit Packs" }],
   },
@@ -18,11 +19,11 @@ export default function PricingPage() {
   return (
     <div className="ls-container" style={{ paddingBottom: 48 }}>
       <section className="ls-hero">
-        <span className="ls-badge">No Subscriptions · Credits Never Expire</span>
+        <span className="ls-badge">One-Time Buyout · Zero Subscriptions · 7-Day Money-Back Guarantee</span>
         <h1 className="ls-h1">One-Time Credit Packs for Small-Batch Makers</h1>
         <p className="ls-subtitle">
-          Nutrition calculations, allergen checks, and draft proofs are always free. Use 1 credit whenever you
-          need an unwatermarked 300 DPI multi-up Avery/A-One PDF sheet or clean vector SVG.
+          Nutrition calculations, allergen checks, and watermarked draft proofs are 100% free. Spend 1 credit whenever
+          you need an unwatermarked 300 DPI multi-up Avery/A-One PDF sheet or clean vector SVG.
         </p>
       </section>
 
@@ -30,17 +31,19 @@ export default function PricingPage() {
         <PricingClient />
       </div>
 
+      <SaasConversionShowcase />
+
       <section className="ls-section">
         <div className="ls-card-grid ls-card-grid-2" style={{ alignItems: "center" }}>
           <figure className="ls-og-figure">
             <img
               src="/og/pricing.png"
-              alt="LabelShelf Maker, Kitchen, and Brand one-time credit packs for 300 DPI label printing"
+              alt="LabelShelf Maker ($19), Kitchen ($39), and Brand ($89) one-time credit packs for 300 DPI label printing"
               width={1200}
               height={630}
             />
             <figcaption className="ls-og-caption">
-              Pay once per batch season — every new account also starts with 2 free trial credits.
+              Pay once per batch season — credits never expire and carry a 7-day 100% money-back guarantee.
             </figcaption>
           </figure>
           <div className="ls-card">

@@ -4,6 +4,8 @@ import Script from "next/script";
 import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { GoogleTranslateDomGuard } from "@/components/GoogleTranslateDomGuard";
+import { ConversionAttributionClient } from "@/components/ConversionAttributionClient";
+import { LiveSupportWidget } from "@/components/LiveSupportWidget";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -58,21 +60,27 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const h = await headers();
   const lang = h.get("x-site-locale") || "en";
-  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "";
+  const rawGaId = (process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "").trim();
+  const rawAdsId = (process.env.NEXT_PUBLIC_GOOGLE_ADS_ID || "").trim();
+  const gaId = /^(G|AW)-[A-Z0-9]+$/i.test(rawGaId) ? rawGaId : "";
+  const adsId = /^AW-[0-9]+$/i.test(rawAdsId) ? rawAdsId : "";
+  const primaryTagId = gaId || adsId;
 
   return (
     <html lang={lang} className={`${lsDisplay.variable} ${lsSans.variable} ${lsMono.variable}`}>
       <body>
-        {gaId ? (
+        {primaryTagId ? (
           <>
-            <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
-            <Script id="ls-ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`}</Script>
+            <Script src={`https://www.googletagmanager.com/gtag/js?id=${primaryTagId}`} strategy="afterInteractive" />
+            <Script id="ls-gtag" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());${gaId ? `gtag('config','${gaId}');` : ""}${adsId ? `gtag('config','${adsId}');` : ""}`}</Script>
           </>
         ) : null}
         <GoogleTranslateDomGuard />
         <SiteHeader />
+        <ConversionAttributionClient />
         <main style={{ flex: 1 }}>{children}</main>
         <SiteFooter />
+        <LiveSupportWidget />
       </body>
     </html>
   );

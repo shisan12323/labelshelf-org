@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
 import { GovComplianceLabelBuilder } from "@/components/GovComplianceLabelBuilder";
 import { LabelStudio } from "@/components/LabelStudio";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
 import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
@@ -962,6 +963,8 @@ export default async function LabelPresetPage({
           locale={preset.slug === "german-naehrwerttabelle-bls-rechner" ? "de" : "en"}
         />
       )}
+
+      <SaasConversionShowcase />
 
       {orderedBodySections}
 

@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
+import { PaywallModal } from "@/components/PaywallModal";
+import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import {
   calculateNutrition,
   EU_14_MAP,
@@ -413,7 +415,49 @@ export function LabelStudio({
   // Export & Save status
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallLabel, setPaywallLabel] = useState("Clean 300 DPI Sheet PDF & Vector SVG");
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err" | "info"; text: string } | null>(null);
+  const draftKey = `ls_studio_${initialCategory}_${initialJurisdiction}_${locale}`;
+  const draftHydrated = useRef(false);
+
+  useEffect(() => {
+    const saved = loadDraftState<{
+      productName?: string;
+      brandLine?: string;
+      netWeightText?: string;
+      batchCode?: string;
+      servingSizeG?: number;
+      servingSizeLabel?: string;
+      servingsPerContainer?: number;
+      items?: RecipeItem[];
+    }>(draftKey);
+    if (saved) {
+      if (saved.productName) setProductName(saved.productName);
+      if (saved.brandLine) setBrandLine(saved.brandLine);
+      if (saved.netWeightText) setNetWeightText(saved.netWeightText);
+      if (saved.batchCode) setBatchCode(saved.batchCode);
+      if (typeof saved.servingSizeG === "number") setServingSizeG(saved.servingSizeG);
+      if (saved.servingSizeLabel) setServingSizeLabel(saved.servingSizeLabel);
+      if (typeof saved.servingsPerContainer === "number") setServingsPerContainer(saved.servingsPerContainer);
+      if (Array.isArray(saved.items) && saved.items.length > 0) setItems(saved.items);
+    }
+    draftHydrated.current = true;
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftHydrated.current) return;
+    saveDraftState(draftKey, {
+      productName,
+      brandLine,
+      netWeightText,
+      batchCode,
+      servingSizeG,
+      servingSizeLabel,
+      servingsPerContainer,
+      items,
+    });
+  }, [draftKey, productName, brandLine, netWeightText, batchCode, servingSizeG, servingSizeLabel, servingsPerContainer, items]);
   const [studioTab, setStudioTab] = useState<"ai" | "classic">("ai");
   const [aiRecipeText, setAiRecipeText] = useState("");
   const [aiParsing, setAiParsing] = useState(false);
@@ -577,13 +621,16 @@ export function LabelStudio({
         });
         const deductData = (await deductRes.json()) as { ok?: boolean; credits?: number; error?: string };
         if (!deductRes.ok) {
+          setPaywallLabel(`Clean 300 DPI ${sheetTemplate.toUpperCase()} Print Sheet (${productName})`);
+          setPaywallOpen(true);
           setStatusMsg({
             type: "err",
-            text: deductData.error || "Not enough credits. Pick a one-time credit pack on the Pricing page.",
+            text: deductData.error || "Unlock clean 300 DPI print sheets with a one-time pack starting at $19 (your recipe is saved).",
           });
           setBusy(false);
           return;
         }
+        window.dispatchEvent(new Event("ls-auth-updated"));
         setIsUnlocked(true);
         // Let React repaint without watermark before rasterizing
         await new Promise((r) => setTimeout(r, 80));
@@ -602,11 +649,12 @@ export function LabelStudio({
         `labelshelf-${safeSlug}-${sheetTemplate}${cleanExport ? "-300dpi" : "-draft"}.pdf`,
         "application/pdf"
       );
+      if (!cleanExport) trackFunnelEvent("preview_generated", { category, jurisdiction, sheetTemplate });
       setStatusMsg({
         type: "ok",
         text: cleanExport
           ? `Clean 300 DPI ${sheetTemplate.toUpperCase()} PDF downloaded.`
-          : `Watermarked draft proof PDF downloaded. Use 1 credit to unlock clean 300 DPI sheets.`,
+          : `Free watermarked draft proof PDF downloaded. Unlock a permanent pack from $19 for clean 300 DPI sheets.`,
       });
     } catch {
       setStatusMsg({ type: "err", text: "Could not build PDF in this browser session. Please retry." });
@@ -628,13 +676,16 @@ export function LabelStudio({
         });
         const deductData = (await deductRes.json()) as { error?: string };
         if (!deductRes.ok) {
+          setPaywallLabel(`Clean Scalable Vector SVG (${productName})`);
+          setPaywallOpen(true);
           setStatusMsg({
             type: "err",
-            text: deductData.error || "Not enough credits for clean SVG export.",
+            text: deductData.error || "Unlock clean vector SVG exports with a permanent one-time pack from $19.",
           });
           setBusy(false);
           return;
         }
+        window.dispatchEvent(new Event("ls-auth-updated"));
         setIsUnlocked(true);
         await new Promise((r) => setTimeout(r, 80));
       }
@@ -1960,12 +2011,20 @@ export function LabelStudio({
                 }`}
                 style={{ marginTop: 10 }}
               >
-                {statusMsg.text}
+                <span>{statusMsg.text}</span>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      <PaywallModal
+        open={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        deliverableLabel={paywallLabel}
+        onFallbackDraft={() => void handleExportPdf(false)}
+        fallbackDraftLabel="Download Free Watermarked Sample PDF First"
+      />
     </section>
   );
 }
