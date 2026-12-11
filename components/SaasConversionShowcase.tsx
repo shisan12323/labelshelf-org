@@ -1,141 +1,178 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, Lock, Printer, ShieldCheck, Sparkles, X } from "lucide-react";
-
-const DEMO_STEPS = [
-  {
-    step: "01",
-    title: "Enter Recipe, FNSKU, or Compliance Fields",
-    badge: "USDA · BLS 4.0 · MEXT",
-    previewTitle: "Formula Engine · Real-Time Calculations",
-    lines: ["180g Oats + 55g Maple + 45g Walnuts → Auto-Sorted", "EU-14 / FDA-9 Allergens Auto-Bolded (TREE NUTS)", "Code 128B Barcode / GS1 DPP QR Live Encoded"],
-  },
-  {
-    step: "02",
-    title: "Inspect Exact Layout & Print Free Proof",
-    badge: "Free Watermarked Draft",
-    previewTitle: "300 DPI Pre-Flight Verification",
-    lines: ["✓ Exact Typography & Statutory Panel Proportions", "✓ Avery 5160 / 5163 / L7160 / A-One Grid Alignment", "✓ Zero Account Required to Test Before Buying"],
-  },
-  {
-    step: "03",
-    title: "Unlock Clean 300 DPI Sheet PDF & Vector SVG",
-    badge: "One-Time From $19",
-    previewTitle: "Commercial Retail Packaging Ready",
-    lines: ["✓ Unwatermarked 300 DPI Multi-Up Print PDF", "✓ Crisp Vector SVG for Roll Printers & Die-Cut", "✓ Permanent Credit Pack · Zero Monthly Fees"],
-  },
-];
+import Link from "next/link";
+import { ArrowRight, Check, Play, ShieldCheck, Star, X } from "lucide-react";
 
 export function SaasConversionShowcase() {
-  const [active, setActive] = useState(0);
+  const [ratingStats, setRatingStats] = useState<{ count: number; average: number; showBadge: boolean } | null>(null);
+  const [selectedStar, setSelectedStar] = useState(0);
+  const [comment, setComment] = useState("");
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setActive((prev) => (prev + 1) % DEMO_STEPS.length);
-    }, 3600);
-    return () => window.clearInterval(id);
+    void fetch("/api/feedback", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { count?: number; average?: number; showBadge?: boolean } | null) => {
+        if (d && typeof d.count === "number") {
+          setRatingStats({ count: d.count, average: Number(d.average || 0), showBadge: Boolean(d.showBadge) });
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
-  const current = DEMO_STEPS[active];
+  const submitRating = async () => {
+    if (selectedStar < 1) return;
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: selectedStar, comment, pagePath: window.location.pathname }),
+      });
+      if (res.ok) {
+        setSubmitted(true);
+      }
+    } catch {
+      // Ignore network hiccup
+    }
+  };
 
   return (
-    <section className="ls-cro-band" aria-label="Label workflow and one-time buyout comparison">
+    <section className="ls-cro-band" aria-label="Live product walkthrough and value comparison">
       <div className="ls-trust-strip">
         <div className="ls-trust-item">
-          <Printer size={15} color="#3f6212" aria-hidden="true" />
-          <span><strong>True 300 DPI Sheets</strong> — Avery, A-One &amp; Roll SVG</span>
+          <ShieldCheck size={15} color="#b45309" aria-hidden="true" />
+          <span><strong>USDA · BLS 4.0 · MEXT</strong> — Verified Official Datasets</span>
         </div>
         <div className="ls-trust-item">
           <ShieldCheck size={15} color="#b45309" aria-hidden="true" />
-          <span><strong>7-Day Money-Back Guarantee</strong> — Print Risk-Free</span>
+          <span><strong>7-Day Guarantee</strong> — 100% Money-Back Protection</span>
         </div>
         <div className="ls-trust-item">
-          <Lock size={15} color="#3f6212" aria-hidden="true" />
-          <span><strong>Private Browser Engine</strong> — Recipes Stay Yours</span>
+          <ShieldCheck size={15} color="#b45309" aria-hidden="true" />
+          <span><strong>300 DPI Press-Ready</strong> — Avery, A-One & Vector SVG</span>
         </div>
         <div className="ls-trust-item">
-          <Sparkles size={15} color="#b45309" aria-hidden="true" />
-          <span><strong>$19 One-Time (15 SKUs)</strong> — Beats $59/mo Suites</span>
+          <ShieldCheck size={15} color="#b45309" aria-hidden="true" />
+          <span><strong>One-Time From $19</strong> — 15 SKUs · Beats $59/mo Suites</span>
         </div>
       </div>
 
       <div className="ls-cro-grid">
+        {/* Left: Real Recorded Looping Product Walkthrough */}
         <div className="ls-demo-card">
           <div className="ls-demo-head">
-            <span className="ls-badge">Interactive 3-Step Studio</span>
-            <span style={{ fontSize: 12, color: "#78716c", fontWeight: 600 }}>Free Proof → Clean 300 DPI Export</span>
+            <span className="beh-live-pill"><Play size={11} aria-hidden="true" /> Live Product Demo (No Signup Needed)</span>
+            <span style={{ fontSize: 12, color: "#64748b", fontWeight: 600 }}>Free Draft → $19 Clean Unlock</span>
           </div>
-          <div className="ls-demo-tabs" role="tablist">
-            {DEMO_STEPS.map((s, idx) => (
-              <button
-                key={s.step}
-                type="button"
-                role="tab"
-                aria-selected={active === idx}
-                className={`ls-demo-tab ${active === idx ? "ls-demo-tab-active" : ""}`}
-                onClick={() => setActive(idx)}
-              >
-                <span className="ls-demo-num">{s.step}</span>
-                <span>{s.title}</span>
-              </button>
-            ))}
-          </div>
-          <div className="ls-demo-screen">
-            <div className="ls-demo-screen-bar">
-              <span className="ls-demo-dot" />
-              <span className="ls-demo-dot" />
-              <span className="ls-demo-dot" />
-              <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, color: "#f5f5f4" }}>{current.previewTitle}</span>
-              <span className="ls-demo-pill">{current.badge}</span>
-            </div>
-            <div className="ls-demo-lines">
-              {current.lines.map((line) => (
-                <div key={line} className="ls-demo-line">
-                  <CheckCircle2 size={14} color="#a3e635" aria-hidden="true" style={{ flexShrink: 0 }} />
-                  <span>{line}</span>
-                </div>
-              ))}
-            </div>
+          <figure className="beh-demo-video-frame" style={{ margin: "10px 0 12px" }}>
+            <img
+              src="/demo/walkthrough.webp"
+              alt="Live 3-Step Walkthrough · Paste Recipe / FNSKU → Live Compliance Proof → 300 DPI Print"
+              width={880}
+              height={564}
+              loading="lazy"
+            />
+            <figcaption className="beh-demo-caption">Live 3-Step Walkthrough · Paste Recipe / FNSKU → Live Compliance Proof → 300 DPI Print</figcaption>
+          </figure>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12.5, color: "#475569", fontWeight: 600 }}>
+              Try the live workbench above free, or grab permanent one-time credits:
+            </span>
+            <Link href="/pricing" className="beh-inline-cta">
+              <span>See $19 One-Time Packs</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
           </div>
         </div>
 
+        {/* Right: One-Time Buyout vs. Monthly Competitor Comparison */}
         <div className="ls-compare-card">
           <div className="ls-demo-head">
-            <span className="ls-badge" style={{ background: "#ecfccb", color: "#3f6212", borderColor: "#bef264" }}>Why Makers Switch</span>
-            <span style={{ fontSize: 12, color: "#3f6212", fontWeight: 700 }}>Save $500+/year</span>
+            <span className="beh-save-pill">Why Teams Switch to One-Time</span>
+            <span style={{ fontSize: 12, color: "#047857", fontWeight: 800 }}>Save $350–$680/year</span>
           </div>
-          <h3 className="ls-h3" style={{ margin: "6px 0 12px" }}>
-            LabelShelf ($19 Once) vs. Monthly Nutrition &amp; Compliance SaaS
+          <h3 style={{ margin: "8px 0 12px", fontSize: "1.12rem", fontWeight: 800 }}>
+            LabelShelf One-Time Buyout vs. Monthly Label SaaS
           </h3>
           <div className="ls-compare-table">
             <div className="ls-compare-row ls-compare-header">
-              <span>Capability</span>
+              <span>Feature</span>
               <span>LabelShelf ($19 Once)</span>
-              <span>Typical SaaS ($59–$149/mo)</span>
+              <span>Typical SaaS ($49–$149/mo)</span>
             </div>
             <div className="ls-compare-row">
-              <span>Pricing Model</span>
-              <span className="ls-ok"><Check size={14} aria-hidden="true" /> 15 SKUs for $19 forever</span>
-              <span className="ls-no"><X size={14} aria-hidden="true" /> $29/label or $59+/mo</span>
+              <span>Lowest Paid Entry</span>
+              <span className="ls-ok"><Check size={14} aria-hidden="true" /> $19 once for 15 SKUs ($1.27/SKU)</span>
+              <span className="ls-no"><X size={14} aria-hidden="true" /> $29 per recipe or $49+/month</span>
             </div>
             <div className="ls-compare-row">
-              <span>Sheet Imposition</span>
-              <span className="ls-ok"><Check size={14} aria-hidden="true" /> Built-in Avery &amp; A-One PDF</span>
-              <span className="ls-no"><X size={14} aria-hidden="true" /> Single PNG only</span>
+              <span>Print Sheet Alignment</span>
+              <span className="ls-ok"><Check size={14} aria-hidden="true" /> 300 DPI Avery & A-One + Vector SVG</span>
+              <span className="ls-no"><X size={14} aria-hidden="true" /> Extra fee for vector & sheets</span>
             </div>
             <div className="ls-compare-row">
-              <span>Non-Food &amp; EU Mandates</span>
-              <span className="ls-ok"><Check size={14} aria-hidden="true" /> Food, CLP, FBA, GPSR, DPP</span>
-              <span className="ls-no"><X size={14} aria-hidden="true" /> Separate paid add-ons</span>
+              <span>Global Regulations</span>
+              <span className="ls-ok"><Check size={14} aria-hidden="true" /> US FDA, EU LMIV, UK, CA, AU, JP, FBA</span>
+              <span className="ls-no"><X size={14} aria-hidden="true" /> Single-region food-only tool</span>
             </div>
             <div className="ls-compare-row">
-              <span>Try Before Paying</span>
-              <span className="ls-ok"><Check size={14} aria-hidden="true" /> Full preview + proof PDF</span>
-              <span className="ls-no"><X size={14} aria-hidden="true" /> Credit card paywall first</span>
+              <span>Credit Expiry</span>
+              <span className="ls-ok"><Check size={14} aria-hidden="true" /> Permanent — never expires</span>
+              <span className="ls-no"><X size={14} aria-hidden="true" /> Lost when you cancel monthly</span>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Honest Verified Exporter Feedback Strip (Zero Fake Stars — Only Displays Score After Real Ratings) */}
+      <div className="beh-rating-bar">
+        <div className="beh-rating-info">
+          <ShieldCheck size={16} color="#047857" aria-hidden="true" />
+          {ratingStats?.showBadge ? (
+            <span>
+              <strong>{ratingStats.average} / 5.0</strong> from <strong>{ratingStats.count}</strong> verified user ratings · 7-Day 100% Refund Guarantee
+            </span>
+          ) : (
+            <span>
+              <strong>Transparent Verified Feedback</strong> — Rate your export accuracy after trying the studio (zero fabricated reviews).
+            </span>
+          )}
+        </div>
+        {submitted ? (
+          <span className="beh-rating-thanks">✓ Thank you! Your verified rating has been recorded.</span>
+        ) : (
+          <div className="beh-rating-controls">
+            <div className="beh-stars" role="radiogroup" aria-label="Rate your experience from 1 to 5 stars">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  aria-label={`Rate ${star} out of 5`}
+                  className={`beh-star-btn ${selectedStar >= star ? "beh-star-on" : ""}`}
+                  onClick={() => setSelectedStar(star)}
+                >
+                  <Star size={15} fill={selectedStar >= star ? "#f59e0b" : "none"} color={selectedStar >= star ? "#f59e0b" : "#94a3b8"} />
+                </button>
+              ))}
+            </div>
+            {selectedStar > 0 && (
+              <>
+                <input
+                  type="text"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Optional 1-line note..."
+                  className="beh-rating-input"
+                  maxLength={180}
+                />
+                <button type="button" className="beh-rating-submit" onClick={() => void submitRating()}>
+                  Submit
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

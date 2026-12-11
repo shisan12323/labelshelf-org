@@ -1211,6 +1211,16 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        previewSummary={{
+          badge: `300 DPI COMPLIANCE SHEET · ${slug.slice(0, 24).toUpperCase()}`,
+          headline: paywallLabel || "Compliance Label & Barcode Sheet Ready",
+          lines: [
+            "✓ Exact ISO barcode / QR / regulatory pictogram layout",
+            "✓ 300 DPI Avery 5160 / L7160 sheet PDF + crisp Vector SVG",
+            "✓ Commercial retail & Amazon FBA print license included",
+          ],
+          watermarkText: "WATERMARK REMOVED ON UNLOCK",
+        }}
         onFallbackDraft={paywallFallback}
       />
     </>

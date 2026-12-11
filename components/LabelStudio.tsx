@@ -2022,6 +2022,16 @@ export function LabelStudio({
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        previewSummary={{
+          badge: `${jurisdiction.toUpperCase()} · 300 DPI ${sheetTemplate.toUpperCase()}`,
+          headline: `${productName || "Compliance Label"}${brandLine ? ` — ${brandLine}` : ""}`,
+          lines: [
+            `Category: ${category.toUpperCase()} · Net Weight: ${netWeightText || "Configured"}`,
+            `Sheet Spec: ${sheetTemplate} · Commercial Retail Print License`,
+            "✓ Unwatermarked 300 DPI PDF Sheet + Crisp Vector SVG",
+          ],
+          watermarkText: "WATERMARK REMOVED ON UNLOCK",
+        }}
         onFallbackDraft={() => void handleExportPdf(false)}
         fallbackDraftLabel="Download Free Watermarked Sample PDF First"
       />

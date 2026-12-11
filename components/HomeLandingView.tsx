@@ -94,18 +94,29 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }} />
 
-      {/* Above the Fold: Clean Centered Hero + Label Studio */}
+      {/* Above the Fold: Compact SaaS Hero + Regulatory Ecosystem Bar + Live Studio */}
       <div className="ls-hero-band">
         <div className="ls-container">
-          <section className="ls-hero" style={{ textAlign: "center" }}>
-            <h1 className="ls-h1" style={{ margin: "0 auto 10px" }}>
+          <section className="ls-hero beh-hero-tight" style={{ textAlign: "center" }}>
+            <div className="beh-hero-pill">
+              <span>⚡ 300 DPI Press-Ready Engine · Free Watermarked Proof · One-Time Buyout From $19 (Skip $59/mo Suites)</span>
+            </div>
+            <h1 className="ls-h1" style={{ margin: "0 auto 8px" }}>
               {locale === "en" ? "Compliance Nutrition & Product Labels" : dict.heroH1}
             </h1>
-            <p className="ls-subtitle" style={{ margin: "0 auto" }}>
+            <p className="ls-subtitle" style={{ margin: "0 auto 12px" }}>
               {locale === "en"
-                ? "Auto-calculate FDA, EU LMIV, and Japan nutrition facts, bold allergens, and export 300 DPI print sheets."
+                ? "Auto-calculate US FDA, EU LMIV & Japan nutrition facts, FBA FNSKU & CLP stickers — print on Avery & A-One sheets in 60 seconds."
                 : dict.heroSubtitle}
             </p>
+            <div className="beh-eco-strip" aria-label="Supported label standards and print sheets">
+              <span>US FDA 21 CFR 101</span>
+              <span>USDA FDC · BLS 4.0</span>
+              <span>EU LMIV 1169/2011</span>
+              <span>Amazon FBA FNSKU</span>
+              <span>Avery 5160 / L7160</span>
+              <span>7-Day 100% Guarantee</span>
+            </div>
           </section>
 
           <LabelStudio
