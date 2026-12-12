@@ -182,6 +182,34 @@ const STUDIO_CHROME_UI: Record<
     addCustomSummary: "+ Lisää oma raaka-aine (Valinnainen)",
     addBtn: "Lisää",
   },
+  ja: {
+    directTab: "直接ラベル編集",
+    aiTab: "AIレシピ解析",
+    readySaved: "編集内容を自動保存済み · 300 DPI出力準備完了",
+    readyDefault: "リアルタイムプレビュー · 登録不要 · 自動保存",
+    cutGuides: "カットガイド線を描画（ノーカット用紙用）",
+    unlockCta: "透かしなし 300 DPI PDF を出力 (1クレジット)",
+    downloadCta: "300 DPI ラベルシートPDFを保存",
+    svgCta: "ベクターSVG (1クレジット)",
+    freeDraftCta: "無料下書きPDF",
+    saveCloudCta: "レシピをクラウド保存庫に保存",
+    addCustomSummary: "+ 独自原材料を追加（任意）",
+    addBtn: "追加",
+  },
+  pt: {
+    directTab: "Editor Direto",
+    aiTab: "Parser de Receitas IA",
+    readySaved: "Alterações salvas localmente · Pronto para 300 DPI",
+    readyDefault: "Prévia ao vivo · Sem conta · Salvo automaticamente",
+    cutGuides: "Desenhar linhas de corte suaves (folha inteira)",
+    unlockCta: "Desbloquear PDF 300 DPI limpo (1 Crédito)",
+    downloadCta: "Baixar Folha PDF 300 DPI",
+    svgCta: "SVG Vetorial (1 Crédito)",
+    freeDraftCta: "PDF Rascunho Grátis",
+    saveCloudCta: "Salvar fórmula na biblioteca na nuvem",
+    addCustomSummary: "+ Adicionar ingrediente personalizado (Opcional)",
+    addBtn: "Adicionar",
+  },
 };
 
 const EU_LMIV_LABELS: Record<
@@ -1754,18 +1782,26 @@ export function LabelStudio({
                     食品表示法 一括表示・栄養成分表示
                   </text>
                   {[
-                    ["名称", productName.slice(0, 26)],
-                    ["原材料名", ingredientStatementJa.slice(0, 32)],
-                    ["内容量", netWeightText],
-                    ["製造・ロット", `${brandLine} / ${batchCode}`],
+                    ["名称", productName.slice(0, 24)],
+                    ["原材料名", ingredientStatementJa.slice(0, 44)],
+                    ["内容量", netWeightText.slice(0, 24)],
+                    ["製造・ロット", `${brandLine} / ${batchCode}`.slice(0, 32)],
                   ].map(([k, v], i) => {
                     const y = 76 + i * 32;
+                    const isLongCjk = k === "原材料名" && v.length > 22;
                     return (
                       <g key={k}>
                         <line x1="22" y1={y + 10} x2="398" y2={y + 10} stroke="#111111" strokeWidth="1" />
                         <line x1="115" y1={y - 22} x2="115" y2={y + 10} stroke="#111111" strokeWidth="1" />
                         <text x="28" y={y} fontSize="12" fontWeight="700">{k}</text>
-                        <text x="124" y={y} fontSize="11.5">{v}</text>
+                        {isLongCjk ? (
+                          <text x="124" y={y - 7} fontSize="10">
+                            <tspan x="124" dy="0">{v.slice(0, 22)}</tspan>
+                            <tspan x="124" dy="12">{v.slice(22, 44)}</tspan>
+                          </text>
+                        ) : (
+                          <text x="124" y={y} fontSize="11">{v}</text>
+                        )}
                       </g>
                     );
                   })}

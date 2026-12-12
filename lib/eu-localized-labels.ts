@@ -118,7 +118,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Deutschland · DE",
     slug: "naehrwerttabelle-lmiv-rechner",
     layoutVariant: 0,
-    title: "Nährwerttabelle LMIV Rechner (BLS 4.0) — 14 Allergene & Avery L7160 PDF",
+    title: "Nährwerttabelle LMIV Rechner (BLS 4.0) — Avery L7160",
     metaDescription:
       "Nährwerttabelle nach EU LMIV 1169/2011 und deutschem Bundeslebensmittelschlüssel BLS 4.0 berechnen. Big-7 Werte (kJ/kcal, Salz = Natrium × 2,5), 14 fettgedruckte Allergene & 300 DPI Avery L7160 A4-Bogen.",
     h1: "Nährwerttabelle LMIV Rechner (BLS 4.0) für Manufakturen",
@@ -363,7 +363,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "France · FR",
     slug: "etiquette-nutritionnelle-inco",
     layoutVariant: 1,
-    title: "Étiquette Nutritionnelle INCO (UE 1169/2011) — 14 Allergènes & Avery L7160",
+    title: "Étiquette Nutritionnelle INCO (UE 1169) — Avery L7160",
     metaDescription:
       "Créez votre tableau nutritionnel conforme au règlement européen INCO 1169/2011 (DGCCRF) : valeurs pour 100 g en kJ/kcal, calcul du sel (sodium × 2,5), 14 allergènes en gras et planches Avery L7160 A4 300 DPI.",
     h1: "Générateur d'Étiquette Nutritionnelle INCO 1169/2011",
@@ -608,7 +608,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "España · ES",
     slug: "etiqueta-nutricional-alergenos",
     layoutVariant: 2,
-    title: "Etiqueta Nutricional y Alérgenos UE 1169/2011 (AESAN) — Avery L7160 PDF",
+    title: "Etiqueta Nutricional UE 1169 (AESAN) — Avery L7160",
     metaDescription:
       "Calcula la tabla nutricional por 100 g según el Reglamento UE 1169/2011 y AESAN: energía en kJ/kcal, sal (sodio × 2,5), 14 alérgenos destacados en negrita y pliegos A4 Avery L7160 a 300 DPI.",
     h1: "Generador de Etiqueta Nutricional y 14 Alérgenos (AESAN / UE)",
@@ -854,7 +854,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Polska · PL",
     slug: "tabela-wartosci-odzywczych-etykieta",
     layoutVariant: 3,
-    title: "Tabela Wartości Odżywczych UE 1169/2011 (GIS) — 14 Alergenów i Avery L7160",
+    title: "Tabela Wartości Odżywczych UE 1169 — Avery L7160",
     metaDescription:
       "Oblicz tabelę wartości odżywczych na 100 g zgodnie z rozporządzeniem UE 1169/2011 i wymogami GIS/IJHARS. Wartość energetyczna kJ/kcal, sól (sód × 2,5), 14 pogrubionych alergenów oraz arkusze A4 Avery L7160 300 DPI.",
     h1: "Kalkulator Tabeli Wartości Odżywczych i Etykiet UE 1169/2011",
@@ -1100,7 +1100,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Nederland & België · NL",
     slug: "voedingswaardetabel-etiket-maken",
     layoutVariant: 4,
-    title: "Voedingswaardetabel & Etiket Maken (NVWA / EU 1169/2011) — Avery L7160",
+    title: "Voedingswaardetabel & Etiket (NVWA / EU 1169) L7160",
     metaDescription:
       "Maak een wettelijke voedingswaardetabel per 100 g volgens EU-verordening 1169/2011 en NVWA-richtlijnen: kJ/kcal, zout (natrium × 2,5), 14 vetgedrukte allergenen en 300 DPI Avery L7160 A4-vellen.",
     h1: "Voedingswaardetabel & Etiket Maken volgens EU 1169/2011 (NVWA)",
@@ -1346,7 +1346,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Italia · IT",
     slug: "tabella-nutrizionale-etichetta-ue",
     layoutVariant: 0,
-    title: "Tabella Nutrizionale UE 1169/2011 — 14 Allergeni, QUID & Avery L7160",
+    title: "Tabella Nutrizionale UE 1169 — Allergeni & L7160",
     metaDescription:
       "Calcola la dichiarazione nutrizionale per 100 g conforme al Regolamento UE 1169/2011 (ICQRF): energia kJ/kcal, sale (sodio × 2,5), 14 allergeni in grassetto, percentuali QUID e fogli A4 Avery L7160 a 300 DPI.",
     h1: "Generatore Tabella Nutrizionale UE 1169/2011 e 14 Allergeni",
@@ -1592,7 +1592,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Sverige · SV",
     slug: "naringsdeklaration-etikett-generator",
     layoutVariant: 1,
-    title: "Näringsdeklaration & Etikett Generator (Livsmedelsverket / EU 1169/2011)",
+    title: "Näringsdeklaration & Etikett (EU 1169) — Avery L7160",
     metaDescription:
       "Beräkna näringsdeklaration per 100 g enligt EU 1169/2011 och Livsmedelsverkets regler: energi kJ/kcal, salt (natrium × 2,5), 14 fetmarkerade allergener och 300 DPI Avery L7160 A4-ark.",
     h1: "Näringsdeklaration & Livsmedelsetikett Generator (EU 1169/2011)",
@@ -1838,7 +1838,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Norge · NB",
     slug: "naeringsinnhold-etikett-generator",
     layoutVariant: 2,
-    title: "Næringsinnhold & Etikett Generator (Mattilsynet / EØS) — Avery L7160",
+    title: "Næringsinnhold & Etikett (Mattilsynet / EØS) L7160",
     metaDescription:
       "Beregn næringsinnhold per 100 g etter Matinformasjonsforskriften (EØS / EU 1169/2011) og Mattilsynets krav: kJ/kcal, salt (natrium × 2,5), 14 uthevede allergener og 300 DPI Avery L7160 A4-ark.",
     h1: "Næringsinnhold & Matmerking Etikettgenerator (Mattilsynet)",
@@ -2084,7 +2084,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Danmark · DA",
     slug: "naeringsdeklaration-etiket",
     layoutVariant: 3,
-    title: "Næringsdeklaration & Etiket (Fødevarestyrelsen / EU 1169/2011) — L7160",
+    title: "Næringsdeklaration & Etiket (EU 1169) — Avery L7160",
     metaDescription:
       "Beregn næringsdeklaration pr. 100 g efter EU 1169/2011 og Fødevarestyrelsens regler: energi kJ/kcal, salt (natrium × 2,5), 14 fede allergener og 300 DPI Avery L7160 A4-ark.",
     h1: "Næringsdeklaration & Fødevareetiket Generator (EU 1169/2011)",
@@ -2329,7 +2329,7 @@ export const EU_LOCALIZED_PAGES: EuLocalizedLabelPage[] = [
     countryNative: "Suomi · FI/SV",
     slug: "ravintosisalto-pakkausmerkinta",
     layoutVariant: 4,
-    title: "Ravintosisältölaskuri & Pakkausmerkintä (Ruokavirasto / FI+SV) — L7160",
+    title: "Ravintosisältölaskuri & Pakkausmerkintä (FI+SV) L7160",
     metaDescription:
       "Laske EU 1169/2011 ravintosisältö per 100 g Ruokaviraston ohjeiden mukaisesti: kJ/kcal, suola (natrium × 2,5), 14 lihavoitua allergeenia, FI/SV kaksikielisyysmuistutus ja 300 DPI Avery L7160 A4-arkit.",
     h1: "Ravintosisältölaskuri & Pakkausmerkintä (Ruokavirasto / EU 1169)",

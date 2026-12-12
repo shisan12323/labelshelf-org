@@ -4,11 +4,33 @@ export const metadata: Metadata = {
   title: "Refund Policy",
   description: "One-time credit pack refund policy for LabelShelf (labelshelf.org).",
   alternates: { canonical: "https://labelshelf.org/refund-policy" },
+  openGraph: {
+    title: "7-Day Refund Policy | LabelShelf",
+    description: "7-day 100% money-back guarantee rules for LabelShelf one-time credit packs.",
+    url: "https://labelshelf.org/refund-policy",
+    images: [{ url: "/og/refund-policy.png", width: 1200, height: 630, alt: "LabelShelf Refund Policy" }],
+  },
+  twitter: { card: "summary_large_image", images: ["/og/refund-policy.png"] },
 };
 
 export default function RefundPolicyPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebPage", name: "Refund Policy | LabelShelf", url: "https://labelshelf.org/refund-policy" },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "LabelShelf", item: "https://labelshelf.org" },
+          { "@type": "ListItem", position: 2, name: "Refund Policy", item: "https://labelshelf.org/refund-policy" },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="ls-container" style={{ paddingBottom: 56, maxWidth: 840 }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="ls-hero">
         <span className="ls-badge">Legal</span>
         <h1 className="ls-h1">Refund Policy</h1>

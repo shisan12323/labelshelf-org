@@ -103,7 +103,7 @@ export interface LocaleDictionary {
 
 export const I18N_DICT: Record<Locale, LocaleDictionary> = {
   en: {
-    metaTitle: "LabelShelf — Compliance Nutrition, Candle, Cosmetics & Care Label Maker",
+    metaTitle: "LabelShelf — Nutrition, Candle, Cosmetics & Care Label Maker",
     metaDescription:
       "Calculate official USDA, BLS 4.0 & MEXT nutrition facts, auto-bold US/EU/Japan allergens, design ASTM/CLP candle, INCI soap & ISO garment care labels, and print 300 DPI Avery or A-One sheets.",
     heroBadge: "USDA FDC · German BLS 4.0 · Japan MEXT · 300 DPI Print Sheets",

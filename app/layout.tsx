@@ -33,7 +33,7 @@ const lsMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://labelshelf.org"),
   title: {
-    default: "LabelShelf — Compliance Nutrition, Candle, Cosmetics & Care Label Maker",
+    default: "LabelShelf — Nutrition, Candle, Cosmetics & Care Label Maker",
     template: "%s | LabelShelf",
   },
   description:

@@ -2735,19 +2735,29 @@ textarea {
 @media (max-width: 767px) {
   .ls-support-root {
     bottom: 14px !important;
-    right: 12px !important;
+    right: 0 !important;
   }
   body[data-mobile-dock="1"] .ls-support-root {
     bottom: 74px !important;
   }
+  .ls-support-drawer {
+    margin-right: 10px !important;
+    max-width: calc(100vw - 20px) !important;
+  }
 }
 @media (max-width: 640px) {
   .ls-support-fab {
-    width: 44px !important;
-    height: 44px !important;
-    padding: 0 !important;
-    border-radius: 999px !important;
+    width: 28px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 0 0 2px !important;
+    border-radius: 10px 0 0 10px !important;
     justify-content: center !important;
+    box-shadow: -2px 4px 12px rgba(28, 25, 23, 0.26) !important;
+  }
+  .ls-support-fab svg {
+    width: 14px !important;
+    height: 14px !important;
   }
   .ls-support-fab span {
     display: none !important;

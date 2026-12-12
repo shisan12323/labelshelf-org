@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PricingClient } from "@/components/PricingClient";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
+import { CREDIT_PACKS } from "@/lib/credit-packs";
 
 export const metadata: Metadata = {
   title: "One-Time Credit Packs & Print Sheet Pricing",
@@ -16,8 +17,39 @@ export const metadata: Metadata = {
 };
 
 export default function PricingPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: "One-Time Credit Packs & Print Sheet Pricing | LabelShelf",
+        url: "https://labelshelf.org/pricing",
+        mainEntity: {
+          "@type": "OfferCatalog",
+          name: "LabelShelf Credit Packs",
+          itemListElement: CREDIT_PACKS.map((p) => ({
+            "@type": "Offer",
+            name: `${p.name} (${p.credits} Credits)`,
+            price: String(p.priceUsd),
+            priceCurrency: "USD",
+            availability: "https://schema.org/InStock",
+            url: "https://labelshelf.org/pricing",
+          })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "LabelShelf", item: "https://labelshelf.org" },
+          { "@type": "ListItem", position: 2, name: "Pricing", item: "https://labelshelf.org/pricing" },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="ls-container" style={{ paddingBottom: 48 }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="ls-hero">
         <span className="ls-badge">One-Time Buyout · Zero Subscriptions · 7-Day Money-Back Guarantee</span>
         <h1 className="ls-h1">One-Time Credit Packs for Small-Batch Makers</h1>

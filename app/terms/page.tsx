@@ -4,11 +4,33 @@ export const metadata: Metadata = {
   title: "Terms of Service",
   description: "Terms of Service governing use of LabelShelf (labelshelf.org) compliance label tools and credit packs.",
   alternates: { canonical: "https://labelshelf.org/terms" },
+  openGraph: {
+    title: "Terms of Service | LabelShelf",
+    description: "Commercial print license and one-time credit pack terms for LabelShelf.",
+    url: "https://labelshelf.org/terms",
+    images: [{ url: "/og/terms.png", width: 1200, height: 630, alt: "LabelShelf Terms of Service" }],
+  },
+  twitter: { card: "summary_large_image", images: ["/og/terms.png"] },
 };
 
 export default function TermsPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebPage", name: "Terms of Service | LabelShelf", url: "https://labelshelf.org/terms" },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "LabelShelf", item: "https://labelshelf.org" },
+          { "@type": "ListItem", position: 2, name: "Terms of Service", item: "https://labelshelf.org/terms" },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="ls-container" style={{ paddingBottom: 56, maxWidth: 840 }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="ls-hero">
         <span className="ls-badge">Legal</span>
         <h1 className="ls-h1">Terms of Service</h1>
