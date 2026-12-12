@@ -415,7 +415,7 @@ textarea {
   border: 1px solid rgba(19, 18, 16, 0.09);
   border-radius: 16px;
   box-shadow: var(--ls-shadow-xl);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .ls-studio-topbar {
@@ -2575,4 +2575,191 @@ textarea {
 }
 .beh-split-modal .ls-modal-footer-alt {
   margin-top: 4px !important;
+}
+
+/* ================================================================
+   Phase 6: Competitor-Grade Label Form UX, Sticky Live Label Proof
+   & Above-the-Fold Hero Compression
+   ================================================================ */
+.ls-hero,
+.ls-arch-hero-0,
+.ls-arch-hero-1,
+.ls-arch-hero-2,
+.ls-arch-hero-3,
+.ls-arch-hero-4 {
+  padding-top: 16px !important;
+  padding-bottom: 14px !important;
+  margin-bottom: 14px !important;
+}
+.ls-h1 {
+  font-size: clamp(1.75rem, 3vw, 2.5rem) !important;
+  line-height: 1.14 !important;
+  margin-bottom: 8px !important;
+}
+.ls-subtitle {
+  font-size: 0.98rem !important;
+  line-height: 1.5 !important;
+  margin-bottom: 8px !important;
+}
+.ls-studio-shell {
+  overflow: clip !important;
+}
+@media (min-width: 960px) {
+  .ls-output-pane {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+  }
+}
+
+.ls-wb-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: #f5f4f0;
+  border-bottom: 1px solid #e7e5e4;
+}
+.ls-wb-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: #e7e5e4;
+  border-radius: 10px;
+}
+.ls-wb-seg-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #57534e;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.ls-wb-seg-active {
+  background: #ffffff;
+  color: #131210;
+  border-color: rgba(19, 18, 16, 0.08);
+  box-shadow: 0 1px 3px rgba(19, 18, 16, 0.08);
+}
+.ls-readiness-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #15803d;
+}
+.ls-readiness-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+.ls-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #1f1d1a;
+  margin-bottom: 10px;
+}
+.ls-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ls-optional-drawer {
+  border: 1px solid #e5dccb;
+  border-radius: 12px;
+  background: #fbf9f5;
+  padding: 10px 14px;
+}
+.ls-optional-drawer summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #44403c;
+  list-style: none;
+}
+.ls-optional-drawer summary::-webkit-details-marker {
+  display: none;
+}
+.ls-cta-hero {
+  width: 100%;
+  min-height: 48px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 20px -6px rgba(180, 83, 9, 0.42);
+}
+.ls-quiet-link {
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #57534e;
+  cursor: pointer;
+  text-align: center;
+}
+.ls-quiet-link:hover {
+  color: #b45309;
+  text-decoration: underline;
+}
+
+/* Phase 6 Blind-Review R1 Fixes: Mobile FAB non-overlap + Single-Line Mobile Tabs */
+@media (max-width: 767px) {
+  .ls-support-root {
+    bottom: 14px !important;
+    right: 12px !important;
+  }
+  body[data-mobile-dock="1"] .ls-support-root {
+    bottom: 74px !important;
+  }
+}
+@media (max-width: 640px) {
+  .ls-support-fab {
+    width: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    justify-content: center !important;
+  }
+  .ls-support-fab span {
+    display: none !important;
+  }
+  .ls-wb-seg {
+    width: 100%;
+  }
+  .ls-wb-seg-btn {
+    flex: 1;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+    justify-content: center;
+  }
 }

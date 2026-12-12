@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal, Sparkles } from "lucide-react";
+import { Lock, SlidersHorizontal, Sparkles } from "lucide-react";
 import { PaywallModal } from "@/components/PaywallModal";
 import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import {
@@ -458,7 +458,8 @@ export function LabelStudio({
       items,
     });
   }, [draftKey, productName, brandLine, netWeightText, batchCode, servingSizeG, servingSizeLabel, servingsPerContainer, items]);
-  const [studioTab, setStudioTab] = useState<"ai" | "classic">("ai");
+  const [studioTab, setStudioTab] = useState<"ai" | "classic">("classic");
+  const [editedOnce, setEditedOnce] = useState(false);
   const [aiRecipeText, setAiRecipeText] = useState("");
   const [aiParsing, setAiParsing] = useState(false);
   const [aiConversions, setAiConversions] = useState<Array<{ label: string; conversionNote: string }>>([]);
@@ -761,69 +762,38 @@ export function LabelStudio({
 
   return (
     <section id="studio" className="ls-studio-shell" aria-label="Compliance Label Studio">
-      {/* Dual-Mode Tab Bar: AI Smart Mode vs Classic Manual Mode */}
-      <div
-        role="tablist"
-        aria-label="Studio Input Mode"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 6,
-          padding: 6,
-          background: "#f5f4f0",
-          borderBottom: "1px solid #e7e5e4",
-        }}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={studioTab === "ai"}
-          onClick={() => setStudioTab("ai")}
-          style={{
-            minHeight: 42,
-            borderRadius: 9,
-            border: studioTab === "ai" ? "1px solid rgba(19,18,16,0.09)" : "1px solid transparent",
-            cursor: "pointer",
-            fontWeight: 600,
-            fontSize: 13.5,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 7,
-            background: studioTab === "ai" ? "#ffffff" : "transparent",
-            color: studioTab === "ai" ? "#131210" : "#57534e",
-            boxShadow: studioTab === "ai" ? "0 1px 3px rgba(19,18,16,0.08)" : "none",
-            transition: "all 0.15s ease",
-          }}
-        >
-          <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "ai" ? "#14532d" : "currentColor" }} />
-          <span style={{ whiteSpace: "nowrap" }}>AI Smart Mode</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={studioTab === "classic"}
-          onClick={() => setStudioTab("classic")}
-          style={{
-            minHeight: 42,
-            borderRadius: 9,
-            border: studioTab === "classic" ? "1px solid rgba(19,18,16,0.09)" : "1px solid transparent",
-            cursor: "pointer",
-            fontWeight: 600,
-            fontSize: 13.5,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            background: studioTab === "classic" ? "#ffffff" : "transparent",
-            color: studioTab === "classic" ? "#131210" : "#57534e",
-            boxShadow: studioTab === "classic" ? "0 1px 3px rgba(19,18,16,0.08)" : "none",
-            transition: "all 0.15s ease",
-          }}
-        >
-          <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "classic" ? "#14532d" : "currentColor" }} />
-          <span style={{ whiteSpace: "nowrap" }}>Classic Studio</span>
-        </button>
+      {/* Unified Top Bar: Direct Label Editor First + AI Recipe Parser Second + Live Readiness Pill */}
+      <div className="ls-wb-topbar">
+        <div role="tablist" aria-label="Studio Input Mode" className="ls-wb-seg">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === "classic"}
+            onClick={() => setStudioTab("classic")}
+            className={`ls-wb-seg-btn ${studioTab === "classic" ? "ls-wb-seg-active" : ""}`}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>Direct Label Editor</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === "ai"}
+            onClick={() => setStudioTab("ai")}
+            className={`ls-wb-seg-btn ${studioTab === "ai" ? "ls-wb-seg-active" : ""}`}
+          >
+            <Sparkles size={14} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "ai" ? "#b45309" : "currentColor" }} />
+            <span>AI Recipe Parser</span>
+          </button>
+        </div>
+        <div className="ls-readiness-bar">
+          <span className="ls-readiness-dot" aria-hidden="true" />
+          <span>
+            {editedOnce
+              ? "Label edits auto-saved locally · Ready for 300 DPI export"
+              : "Live proof synced · Zero signup · Draft auto-saved"}
+          </span>
+        </div>
       </div>
 
       {studioTab === "ai" && (
@@ -979,7 +949,11 @@ export function LabelStudio({
 
       <div className="ls-studio-grid">
         {/* Left Controls */}
-        <div className="ls-controls-pane">
+        <div className="ls-controls-pane" onInput={() => setEditedOnce(true)}>
+          <div className="ls-step-head">
+            <span className="ls-step-num">1</span>
+            <span>Product &amp; Packaging Details</span>
+          </div>
           <div className="ls-field-grid ls-field-grid-2">
             <div>
               <label className="ls-label" htmlFor="ls-prod-name">Product Name</label>
@@ -1126,9 +1100,12 @@ export function LabelStudio({
                 })}
               </div>
 
-              <div className="ls-picker-box">
-                <div className="ls-label">Add Custom Supplier Ingredient</div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 78px 78px auto", gap: 6 }}>
+              <details className="ls-optional-drawer">
+                <summary>
+                  <span>+ Add Custom Supplier Ingredient (Optional)</span>
+                  <span style={{ fontSize: 11.5, color: "#78716c" }}>Manual kcal &amp; grams</span>
+                </summary>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 78px 78px auto", gap: 6, marginTop: 10 }}>
                   <input
                     className="ls-input"
                     placeholder="Ingredient name"
@@ -1155,51 +1132,54 @@ export function LabelStudio({
                     Add
                   </button>
                 </div>
-              </div>
+              </details>
 
-              <div className="ls-allergen-strip">
-                <div style={{ fontWeight: 800, marginBottom: 6 }}>
-                  Live Allergen Detection (US Big-9 · EU-14 · Japan 8+20)
+              <details className="ls-optional-drawer">
+                <summary>
+                  <span>Live Allergen Detection ({nutrition.detectedAllergens.usBig9.length + nutrition.detectedAllergens.eu14.length} flags)</span>
+                  <span style={{ fontSize: 11.5, color: "#b45309", fontWeight: 700 }}>US Big-9 · EU-14 · JP</span>
+                </summary>
+                <div style={{ marginTop: 10, fontSize: 13 }}>
+                  <div style={{ marginBottom: 4 }}>
+                    <strong>US Big-9:</strong>{" "}
+                    {nutrition.detectedAllergens.usBig9.length > 0 ? (
+                      nutrition.detectedAllergens.usBig9.map((a) => (
+                        <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                      ))
+                    ) : (
+                      <span className="ls-chip">None detected</span>
+                    )}
+                  </div>
+                  <div style={{ marginBottom: 4 }}>
+                    <strong>EU-14 LMIV:</strong>{" "}
+                    {nutrition.detectedAllergens.eu14.length > 0 ? (
+                      nutrition.detectedAllergens.eu14.map((a) => (
+                        <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                      ))
+                    ) : (
+                      <span className="ls-chip">None detected</span>
+                    )}
+                  </div>
+                  <div>
+                    <strong>Japan 特定原材料8品目:</strong>{" "}
+                    {nutrition.detectedAllergens.jpMandatory8.length > 0 ? (
+                      nutrition.detectedAllergens.jpMandatory8.map((a) => (
+                        <span key={a} className="ls-chip ls-chip-alert">{a}</span>
+                      ))
+                    ) : (
+                      <span className="ls-chip">該当なし</span>
+                    )}
+                    {nutrition.detectedAllergens.jpRecommended20.length > 0 && (
+                      <span style={{ marginLeft: 6 }}>
+                        <strong>推奨20:</strong>{" "}
+                        {nutrition.detectedAllergens.jpRecommended20.map((a) => (
+                          <span key={a} className="ls-chip">{a}</span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div style={{ marginBottom: 4 }}>
-                  <strong>US Big-9:</strong>{" "}
-                  {nutrition.detectedAllergens.usBig9.length > 0 ? (
-                    nutrition.detectedAllergens.usBig9.map((a) => (
-                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
-                    ))
-                  ) : (
-                    <span className="ls-chip">None detected</span>
-                  )}
-                </div>
-                <div style={{ marginBottom: 4 }}>
-                  <strong>EU-14 LMIV:</strong>{" "}
-                  {nutrition.detectedAllergens.eu14.length > 0 ? (
-                    nutrition.detectedAllergens.eu14.map((a) => (
-                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
-                    ))
-                  ) : (
-                    <span className="ls-chip">None detected</span>
-                  )}
-                </div>
-                <div>
-                  <strong>Japan 特定原材料8品目:</strong>{" "}
-                  {nutrition.detectedAllergens.jpMandatory8.length > 0 ? (
-                    nutrition.detectedAllergens.jpMandatory8.map((a) => (
-                      <span key={a} className="ls-chip ls-chip-alert">{a}</span>
-                    ))
-                  ) : (
-                    <span className="ls-chip">該当なし</span>
-                  )}
-                  {nutrition.detectedAllergens.jpRecommended20.length > 0 && (
-                    <span style={{ marginLeft: 6 }}>
-                      <strong>推奨20:</strong>{" "}
-                      {nutrition.detectedAllergens.jpRecommended20.map((a) => (
-                        <span key={a} className="ls-chip">{a}</span>
-                      ))}
-                    </span>
-                  )}
-                </div>
-              </div>
+              </details>
             </>
           )}
 
@@ -1964,10 +1944,11 @@ export function LabelStudio({
             <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, marginTop: 12 }}>
               <button
                 type="button"
-                className="ls-btn ls-btn-primary"
+                className="ls-btn ls-btn-primary ls-cta-hero"
                 disabled={busy}
                 onClick={() => handleExportPdf(true)}
               >
+                <Lock size={15} aria-hidden="true" />
                 <span>
                   {isUnlocked
                     ? "Download Clean 300 DPI Sheet PDF"
@@ -1982,7 +1963,7 @@ export function LabelStudio({
                   disabled={busy}
                   onClick={handleExportSvg}
                 >
-                  Vector SVG
+                  Vector SVG (1 Credit)
                 </button>
                 <button
                   type="button"
@@ -1996,11 +1977,11 @@ export function LabelStudio({
 
               <button
                 type="button"
-                className="ls-btn ls-btn-outline"
+                className="ls-quiet-link"
                 disabled={busy}
                 onClick={handleSaveRecipe}
               >
-                Save Formula to Library
+                Save Editable Formula to Cloud Library
               </button>
             </div>
 

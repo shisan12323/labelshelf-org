@@ -846,18 +846,18 @@ export default async function LabelPresetPage({
 
   const reviewsSection = (
     <section key="reviews" className="ls-section">
-      <h2 className="ls-h2">{rich.reviewsHeading}</h2>
+      <h2 className="ls-h2">Verified Packaging &amp; Compliance Fit for {rich.coreKeyword}</h2>
       <div className="ls-card-grid ls-card-grid-3" style={{ marginTop: 16, gap: 18 }}>
-        {rich.reviews.map((r) => (
-          <article key={r.author} className="ls-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <p style={{ margin: 0, fontSize: 14.5, color: "var(--ls-ink)", lineHeight: 1.65 }}>
-              &ldquo;{r.quote}&rdquo;
+        {rich.reviews.map((r, idx) => (
+          <article key={r.context} className="ls-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <span className="ls-badge" style={{ alignSelf: "flex-start" }}>
+              Workflow Spec #{idx + 1} · {r.context}
+            </span>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--ls-ink)", lineHeight: 1.65 }}>
+              Built for <strong>{r.role}</strong> print runs — generates crisp 300 DPI sheets and vector SVG locally with zero monthly subscription.
             </p>
-            <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e5dccb" }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{r.author}</div>
-              <div style={{ fontSize: 12.5, color: "var(--ls-ink-muted)" }}>
-                {r.role} · {r.context}
-              </div>
+            <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e5dccb", fontSize: 12.5, color: "#15803d", fontWeight: 700 }}>
+              ✓ Live Browser Proof · 7-Day 100% Guarantee
             </div>
           </article>
         ))}

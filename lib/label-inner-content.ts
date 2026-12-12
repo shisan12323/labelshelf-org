@@ -1,4 +1,5 @@
 import type { LabelPreset } from "@/lib/label-presets";
+import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
 
 export interface LabelRichContent {
   layoutVariant: 0 | 1 | 2 | 3 | 4;
@@ -295,18 +296,27 @@ export function getLabelRichContent(preset: LabelPreset, index: number): LabelRi
 
   const allFaqs = [...preset.faqs, ...extraFaqs].slice(0, 6);
 
+  const isDedicated = DEDICATED_COMPLIANCE_SLUGS.has(preset.slug);
+
   return {
     layoutVariant,
     coreKeyword,
     subPhrase: profile.subPhrase,
     longtailPhrase: profile.longtailPhrase,
     scenePhrase: profile.scenePhrase,
-    trustBadges: [
-      standardName,
-      "87 Official USDA / BLS 4.0 / MEXT Ingredients",
-      "AI Recipe Parser + Claims Audit",
-      "300 DPI Avery & A-One PDF Sheets",
-    ],
+    trustBadges: isDedicated
+      ? [
+          preset.badgeText,
+          "Live Scannable Vector Artwork",
+          "300 DPI Avery & Thermal PDF Sheets",
+          "One-Time Packs From $19",
+        ]
+      : [
+          standardName,
+          "87 Official USDA / BLS 4.0 / MEXT Records",
+          "Live Allergen & Claims Audit",
+          "300 DPI Avery & A-One PDF Sheets",
+        ],
     whyHeading: `Why Small-Batch Makers Choose Our ${coreKeyword} Over Legacy Calculators`,
     whyLead: `Outdated nutrition calculators lock you into cluttered desktop tables, skip mandatory allergen bolding, or charge $99/month subscriptions just to print one batch of stickers. LabelShelf pairs official open nutrition tables with 300 DPI print-sheet imposition.`,
     whyParagraphs: [
