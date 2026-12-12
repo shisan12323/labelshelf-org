@@ -108,3 +108,62 @@ export function PricingClient() {
     </div>
   );
 }
+
+export function DirectCheckoutButton({
+  packId,
+  priceUsd,
+  label,
+  primary = true,
+}: {
+  packId: string;
+  priceUsd: number;
+  label: string;
+  primary?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const handleClick = async () => {
+    setBusy(true);
+    setErr(null);
+    trackFunnelEvent("begin_checkout", { pack_id: packId, value: priceUsd, currency: "USD" });
+    try {
+      const res = await fetch("/api/credits/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          packId,
+          returnTo: window.location.pathname || "/pricing",
+          attribution: getAttribution(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { checkoutUrl?: string; error?: string };
+      if (!res.ok || !data.checkoutUrl) {
+        setErr(data.error || "Unable to open checkout. Please retry.");
+        return;
+      }
+      window.dispatchEvent(new Event("ls-auth-updated"));
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setErr("Network error opening checkout.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: "auto", width: "100%" }}>
+      <button
+        type="button"
+        className={`ls-btn ${primary ? "ls-btn-primary" : "ls-btn-olive"}`}
+        style={{ width: "100%", textAlign: "center" }}
+        disabled={busy}
+        onClick={() => void handleClick()}
+      >
+        <span>{busy ? "Opening Checkout..." : label}</span>
+      </button>
+      {err && <div style={{ fontSize: 12, color: "#b91c1c", marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}

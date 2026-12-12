@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
 import { LabelStudio } from "@/components/LabelStudio";
+import { DirectCheckoutButton } from "@/components/PricingClient";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import {
@@ -100,7 +101,7 @@ export default async function EuLocalizedLabelInnerPage({
         "@type": "BreadcrumbList",
         inLanguage: page.inLanguage,
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: `LabelShelf (${page.breadcrumbHome})`, item: localeHomeUrl },
+          { "@type": "ListItem", position: 1, name: "LabelShelf", item: localeHomeUrl },
           { "@type": "ListItem", position: 2, name: page.breadcrumbSection, item: "https://labelshelf.org/labels" },
           { "@type": "ListItem", position: 3, name: page.h1, item: pageUrl },
         ],
@@ -902,7 +903,7 @@ export default async function EuLocalizedLabelInnerPage({
 
       <nav aria-label="Breadcrumb" style={{ paddingTop: 14, fontSize: 13.5, color: "var(--ls-ink-muted)" }}>
         <Link href={`/${page.locale}`}>
-          <span>LabelShelf ({page.breadcrumbHome})</span>
+          <span>LabelShelf</span>
         </Link>{" "}
         /{" "}
         <Link href="/labels">
@@ -919,10 +920,11 @@ export default async function EuLocalizedLabelInnerPage({
         initialJurisdiction="eu"
         initialSheetTemplate="avery-l7160"
         initialConfig={page.defaultConfig}
+        presetSlug={`${page.locale}-${page.slug}`}
         locale={page.locale}
       />
 
-      <SaasConversionShowcase />
+      <SaasConversionShowcase locale={page.locale} />
 
       {orderedBodySections}
 
@@ -957,11 +959,17 @@ export default async function EuLocalizedLabelInnerPage({
                 </span>
               </div>
               <p style={{ margin: 0, fontSize: 13.5, color: "var(--ls-ink-muted)" }}>{pack.tagline}</p>
-              <Link href="/pricing" className="ls-btn ls-btn-primary" style={{ marginTop: "auto", textAlign: "center" }}>
-                <span>
-                  {ui.choosePackPrefix} {pack.name}
-                </span>
-              </Link>
+              <ul style={{ margin: "4px 0 12px", paddingLeft: 18, display: "grid", gap: 6, fontSize: 13, color: "var(--ls-ink)" }}>
+                {pack.features.slice(0, 3).map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+              <DirectCheckoutButton
+                packId={pack.id}
+                priceUsd={pack.priceUsd}
+                label={`${ui.choosePackPrefix} ${pack.name} ($${pack.priceUsd})`}
+                primary={pack.badge === "Most Popular"}
+              />
             </article>
           ))}
         </div>

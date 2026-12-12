@@ -2763,3 +2763,94 @@ textarea {
     justify-content: center;
   }
 }
+
+/* Phase 7: GovComplianceLabelBuilder Responsive Grids (Zero Mobile Overflow & Zero Desktop Overlap) */
+.ls-gov-builder,
+.ls-gov-builder * {
+  box-sizing: border-box;
+}
+.ls-gov-builder input,
+.ls-gov-builder select,
+.ls-gov-builder textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.ls-gov-builder input[type="checkbox"] {
+  width: auto;
+}
+.ls-gov-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+.ls-gov-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ls-gov-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ls-gov-grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+  gap: 8px;
+}
+.ls-gov-sup-rows {
+  display: grid;
+  gap: 6px;
+}
+.ls-gov-sup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr) minmax(56px, 0.55fr);
+  gap: 6px;
+}
+@media (max-width: 820px) {
+  .ls-gov-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .ls-gov-grid-2,
+  .ls-gov-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ls-gov-sup-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr);
+  }
+  .ls-gov-sup-row > input:first-child {
+    grid-column: 1 / -1;
+  }
+  .ls-gov-builder section {
+    padding: 18px 14px !important;
+  }
+}
+
+/* Custom Supplier Ingredient Grid: Prevent 41px Squished Input on 390px Mobile */
+.ls-custom-ing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px 78px auto;
+  gap: 6px;
+  margin-top: 10px;
+}
+@media (max-width: 560px) {
+  .ls-custom-ing-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ls-custom-ing-grid > input:first-child {
+    grid-column: 1 / -1;
+  }
+  .ls-custom-ing-grid > button {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Footer Safe Clearance so Desktop Bottom-Right FAB Never Overlaps Footer Links */
+.ls-footer,
+footer {
+  padding-bottom: 72px !important;
+}

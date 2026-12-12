@@ -3,10 +3,16 @@ import Link from "next/link";
 import { LABEL_PRESETS } from "@/lib/label-presets";
 
 export const metadata: Metadata = {
-  title: "All Compliance Nutrition, Candle, Cosmetics & Care Label Templates",
+  title: { absolute: "Compliance Label Templates Directory | LabelShelf" },
   description:
-    "Browse every LabelShelf compliance label template: FDA 2020 Nutrition Facts, EU LMIV 1169/2011, German BLS 4.0, Japan Food Labeling Act, ASTM/CLP candles, cosmetics INCI, and ISO garment care.",
-  alternates: { canonical: "/labels" },
+    "Browse every LabelShelf compliance label template: FDA 2020 Nutrition Facts, EU LMIV 1169/2011, German BLS 4.0, Japan Food Labeling Act, ASTM/CLP candles, cosmetics INCI, garment care, Amazon FBA, EU GPSR, OSHA GHS, and DPP.",
+  alternates: { canonical: "https://labelshelf.org/labels" },
+  openGraph: {
+    title: "Compliance Label Templates Directory | LabelShelf",
+    description: "Browse 300 DPI compliance label templates across food, candle, cosmetics, garment, FBA barcode, EU GPSR, OSHA GHS, and EU DPP.",
+    url: "https://labelshelf.org/labels",
+    images: [{ url: "/og/labels-catalog.png", width: 1200, height: 630, alt: "LabelShelf Compliance Label Directory" }],
+  },
 };
 
 export default function LabelsCatalogPage() {
@@ -15,7 +21,9 @@ export default function LabelsCatalogPage() {
     food: "Food & Nutrition Facts Labels",
     candle: "Candle Warning & CLP Safety Labels",
     cosmetics: "Cosmetics & Handmade Soap INCI Labels",
-    care: "Apparel & Garment Care Wash Labels",
+    garment: "Apparel & Garment Care Wash Labels (ISO 3758)",
+    care: "Apparel & Garment Care Wash Labels (ISO 3758)",
+    compliance: "Product Safety, Barcode, EPR & Industrial Labels (FBA / GPSR / GHS / DPP)",
   };
 
   const jsonLd = {

@@ -21,8 +21,168 @@ interface LabelStudioProps {
   initialJurisdiction?: LabelJurisdiction;
   initialSheetTemplate?: SheetTemplateId;
   initialConfig?: LabelPresetConfig;
+  presetSlug?: string;
   locale?: string;
 }
+
+const STUDIO_CHROME_UI: Record<
+  string,
+  {
+    directTab: string;
+    aiTab: string;
+    readySaved: string;
+    readyDefault: string;
+    cutGuides: string;
+    unlockCta: string;
+    downloadCta: string;
+    svgCta: string;
+    freeDraftCta: string;
+    saveCloudCta: string;
+    addCustomSummary: string;
+    addBtn: string;
+  }
+> = {
+  de: {
+    directTab: "Direkt-Editor",
+    aiTab: "KI-Rezept-Parser",
+    readySaved: "Änderungen lokal gespeichert · Bereit für 300 DPI Export",
+    readyDefault: "Live-Vorschau aktiv · Ohne Anmeldung · Automatisch gespeichert",
+    cutGuides: "Feine Schnittlinien zeichnen (für ungeschnittenes Etikettenpapier)",
+    unlockCta: "Sauberes 300 DPI Bogen-PDF freischalten (1 Credit)",
+    downloadCta: "Sauberes 300 DPI Bogen-PDF herunterladen",
+    svgCta: "Vektor-SVG (1 Credit)",
+    freeDraftCta: "Gratis Entwurf-PDF",
+    saveCloudCta: "Bearbeitbare Formel in Cloud-Bibliothek speichern",
+    addCustomSummary: "+ Eigene Lieferanten-Zutat hinzufügen (Optional)",
+    addBtn: "Hinzufügen",
+  },
+  fr: {
+    directTab: "Éditeur Direct",
+    aiTab: "Analyseur IA Recette",
+    readySaved: "Modifications enregistrées localement · Prêt en 300 DPI",
+    readyDefault: "Aperçu en direct · Sans inscription · Sauvegarde auto",
+    cutGuides: "Afficher des repères de coupe discrets (papier pleine page)",
+    unlockCta: "Débloquer le PDF 300 DPI sans filigrane (1 Crédit)",
+    downloadCta: "Télécharger la planche PDF 300 DPI",
+    svgCta: "SVG Vectoriel (1 Crédit)",
+    freeDraftCta: "PDF Brouillon Gratuit",
+    saveCloudCta: "Enregistrer la formule dans la bibliothèque",
+    addCustomSummary: "+ Ajouter un ingrédient fournisseur (Optionnel)",
+    addBtn: "Ajouter",
+  },
+  it: {
+    directTab: "Editor Diretto",
+    aiTab: "Parser Ricette IA",
+    readySaved: "Modifiche salvate in locale · Pronto per export 300 DPI",
+    readyDefault: "Anteprima dal vivo · Senza account · Salvataggio auto",
+    cutGuides: "Mostra guide di taglio sottili (per fogli adesivi interi)",
+    unlockCta: "Sblocca PDF 300 DPI senza filigrana (1 Credito)",
+    downloadCta: "Scarica Foglio PDF 300 DPI",
+    svgCta: "SVG Vettoriale (1 Credito)",
+    freeDraftCta: "Bozza PDF Gratis",
+    saveCloudCta: "Salva formula modificabile nella libreria",
+    addCustomSummary: "+ Aggiungi ingrediente fornitore (Opzionale)",
+    addBtn: "Aggiungi",
+  },
+  es: {
+    directTab: "Editor Directo",
+    aiTab: "Analizador IA Recetas",
+    readySaved: "Cambios guardados en local · Listo para PDF 300 DPI",
+    readyDefault: "Vista previa en vivo · Sin registro · Guardado automático",
+    cutGuides: "Dibujar guías de corte suaves (papel adhesivo completo)",
+    unlockCta: "Desbloquear PDF 300 DPI limpio (1 Crédito)",
+    downloadCta: "Descargar Hoja PDF 300 DPI",
+    svgCta: "SVG Vectorial (1 Crédito)",
+    freeDraftCta: "Borrador PDF Gratis",
+    saveCloudCta: "Guardar fórmula editable en la biblioteca",
+    addCustomSummary: "+ Añadir ingrediente personalizado (Opcional)",
+    addBtn: "Añadir",
+  },
+  nl: {
+    directTab: "Directe Editor",
+    aiTab: "AI Recept-Parser",
+    readySaved: "Lokaal opgeslagen · Klaar voor 300 DPI export",
+    readyDefault: "Live voorbeeld · Geen account · Automatisch opgeslagen",
+    cutGuides: "Lichte snijlijnen tekenen (voor ongesneden stickervel)",
+    unlockCta: "Schone 300 DPI PDF ontgrendelen (1 Credit)",
+    downloadCta: "Download 300 DPI Etiketten-PDF",
+    svgCta: "Vector SVG (1 Credit)",
+    freeDraftCta: "Gratis Proef-PDF",
+    saveCloudCta: "Bewerkbare formule opslaan in bibliotheek",
+    addCustomSummary: "+ Eigen leveranciersingrediënt toevoegen (Optioneel)",
+    addBtn: "Toevoegen",
+  },
+  pl: {
+    directTab: "Edytor Bezpośredni",
+    aiTab: "Parser Przepisów AI",
+    readySaved: "Zapisano lokalnie · Gotowe do eksportu 300 DPI",
+    readyDefault: "Podgląd na żywo · Bez konta · Autozapis",
+    cutGuides: "Rysuj delikatne linie cięcia (dla arkuszy nieciętych)",
+    unlockCta: "Odblokuj czysty PDF 300 DPI (1 Kredyt)",
+    downloadCta: "Pobierz arkusz PDF 300 DPI",
+    svgCta: "Wektor SVG (1 Kredyt)",
+    freeDraftCta: "Darmowy szkic PDF",
+    saveCloudCta: "Zapisz recepturę w bibliotece",
+    addCustomSummary: "+ Dodaj własny składnik dostawcy (Opcjonalnie)",
+    addBtn: "Dodaj",
+  },
+  sv: {
+    directTab: "Direktredigerare",
+    aiTab: "AI-Recepttolk",
+    readySaved: "Ändringar sparade lokalt · Klar för 300 DPI-export",
+    readyDefault: "Liveförhandsvisning · Inget konto · Autosparad",
+    cutGuides: "Visa svaga skärmärken (för oskurna etikettark)",
+    unlockCta: "Lås upp ren 300 DPI PDF (1 Kredit)",
+    downloadCta: "Ladda ner 300 DPI Etikett-PDF",
+    svgCta: "Vektor-SVG (1 Kredit)",
+    freeDraftCta: "Gratis utkast PDF",
+    saveCloudCta: "Spara recept i molnbibliotek",
+    addCustomSummary: "+ Lägg till egen ingrediens (Valfritt)",
+    addBtn: "Lägg till",
+  },
+  nb: {
+    directTab: "Direkte Redigering",
+    aiTab: "AI-Oppskriftstolk",
+    readySaved: "Endringer lagret lokalt · Klar for 300 DPI-eksport",
+    readyDefault: "Live forhåndsvisning · Uten konto · Autolagret",
+    cutGuides: "Tegn svake skjærelinjer (for uskjærte etikettark)",
+    unlockCta: "Lås opp ren 300 DPI PDF (1 Kreditt)",
+    downloadCta: "Last ned 300 DPI Etikett-PDF",
+    svgCta: "Vektor-SVG (1 Kreditt)",
+    freeDraftCta: "Gratis utkast PDF",
+    saveCloudCta: "Lagre oppskrift i biblioteket",
+    addCustomSummary: "+ Legg til egen ingrediens (Valgfritt)",
+    addBtn: "Legg til",
+  },
+  da: {
+    directTab: "Direkte Editor",
+    aiTab: "AI-Opskriftsparser",
+    readySaved: "Ændringer gemt lokalt · Klar til 300 DPI eksport",
+    readyDefault: "Live forhåndsvisning · Ingen konto · Autogemt",
+    cutGuides: "Tegn svage skærelinjer (til helsides etiketark)",
+    unlockCta: "Lås op for ren 300 DPI PDF (1 Kredit)",
+    downloadCta: "Download 300 DPI Etiket-PDF",
+    svgCta: "Vektor-SVG (1 Kredit)",
+    freeDraftCta: "Gratis udkast PDF",
+    saveCloudCta: "Gem redigerbar formel i biblioteket",
+    addCustomSummary: "+ Tilføj egen ingrediens (Valgfri)",
+    addBtn: "Tilføj",
+  },
+  fi: {
+    directTab: "Suora Editori",
+    aiTab: "AI-Reseptijäsennin",
+    readySaved: "Muutokset tallennettu paikallisesti · Valmis 300 DPI vientiin",
+    readyDefault: "Live-esikatselu · Ei tiliä · Automaattinen tallennus",
+    cutGuides: "Piirrä hennot leikkausviivat (leikkaamattomalle arkille)",
+    unlockCta: "Avaa puhdas 300 DPI PDF (1 Krediitti)",
+    downloadCta: "Lataa 300 DPI Tarra-PDF",
+    svgCta: "Vektori-SVG (1 Krediitti)",
+    freeDraftCta: "Ilmainen vedos PDF",
+    saveCloudCta: "Tallenna resepti pilvikirjastoon",
+    addCustomSummary: "+ Lisää oma raaka-aine (Valinnainen)",
+    addBtn: "Lisää",
+  },
+};
 
 const EU_LMIV_LABELS: Record<
   string,
@@ -351,12 +511,17 @@ export function LabelStudio({
   initialJurisdiction = "fda",
   initialSheetTemplate = "avery-5163",
   initialConfig,
+  presetSlug,
   locale = "en",
 }: LabelStudioProps) {
   const euDict = EU_LMIV_LABELS[locale] || EU_LMIV_LABELS.en;
+  const chromeUi = STUDIO_CHROME_UI[locale];
   const merged = { ...DEFAULT_CONFIG, ...initialConfig };
-  const [category, setCategory] = useState<LabelCategory>(initialCategory);
-  const [jurisdiction, setJurisdiction] = useState<LabelJurisdiction>(initialJurisdiction);
+  const safeInitCat: LabelCategory = initialCategory === "compliance" ? "food" : initialCategory;
+  const safeInitJur: LabelJurisdiction =
+    initialJurisdiction === "compliance" || initialJurisdiction === "au" ? "eu" : initialJurisdiction;
+  const [category, setCategory] = useState<LabelCategory>(safeInitCat);
+  const [jurisdiction, setJurisdiction] = useState<LabelJurisdiction>(safeInitJur);
   const [sheetTemplate, setSheetTemplate] = useState<SheetTemplateId>(initialSheetTemplate);
   const [showCutGuides, setShowCutGuides] = useState(false);
 
@@ -418,7 +583,7 @@ export function LabelStudio({
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallLabel, setPaywallLabel] = useState("Clean 300 DPI Sheet PDF & Vector SVG");
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err" | "info"; text: string } | null>(null);
-  const draftKey = `ls_studio_${initialCategory}_${initialJurisdiction}_${locale}`;
+  const draftKey = `ls_studio_${presetSlug || `${safeInitCat}_${safeInitJur}`}_${locale}`;
   const draftHydrated = useRef(false);
 
   useEffect(() => {
@@ -431,6 +596,22 @@ export function LabelStudio({
       servingSizeLabel?: string;
       servingsPerContainer?: number;
       items?: RecipeItem[];
+      candleWaxType?: string;
+      candleBurnHours?: string;
+      clpUfiCode?: string;
+      clpSignalWord?: "WARNING" | "DANGER";
+      clpHazards?: ("flammable" | "irritant" | "environment")[];
+      clpStatementsText?: string;
+      paoMonths?: number;
+      cosmeticDirections?: string;
+      inciText?: string;
+      fiberComposition?: string;
+      washTemp?: "30" | "40" | "60" | "hand" | "no_wash";
+      bleachRule?: "any" | "non_chlorine" | "no_bleach";
+      tumbleDryRule?: "low" | "normal" | "no_tumble";
+      ironRule?: "low" | "medium" | "high" | "no_iron";
+      dryCleanRule?: "any" | "no_dry_clean";
+      countryOfOrigin?: string;
     }>(draftKey);
     if (saved) {
       if (saved.productName) setProductName(saved.productName);
@@ -441,6 +622,22 @@ export function LabelStudio({
       if (saved.servingSizeLabel) setServingSizeLabel(saved.servingSizeLabel);
       if (typeof saved.servingsPerContainer === "number") setServingsPerContainer(saved.servingsPerContainer);
       if (Array.isArray(saved.items) && saved.items.length > 0) setItems(saved.items);
+      if (saved.candleWaxType) setCandleWaxType(saved.candleWaxType);
+      if (saved.candleBurnHours) setCandleBurnHours(saved.candleBurnHours);
+      if (saved.clpUfiCode) setClpUfiCode(saved.clpUfiCode);
+      if (saved.clpSignalWord) setClpSignalWord(saved.clpSignalWord);
+      if (Array.isArray(saved.clpHazards)) setClpHazards(saved.clpHazards);
+      if (typeof saved.clpStatementsText === "string") setClpStatementsText(saved.clpStatementsText);
+      if (typeof saved.paoMonths === "number") setPaoMonths(saved.paoMonths);
+      if (typeof saved.cosmeticDirections === "string") setCosmeticDirections(saved.cosmeticDirections);
+      if (typeof saved.inciText === "string") setInciText(saved.inciText);
+      if (typeof saved.fiberComposition === "string") setFiberComposition(saved.fiberComposition);
+      if (saved.washTemp) setWashTemp(saved.washTemp);
+      if (saved.bleachRule) setBleachRule(saved.bleachRule);
+      if (saved.tumbleDryRule) setTumbleDryRule(saved.tumbleDryRule);
+      if (saved.ironRule) setIronRule(saved.ironRule);
+      if (saved.dryCleanRule) setDryCleanRule(saved.dryCleanRule);
+      if (typeof saved.countryOfOrigin === "string") setCountryOfOrigin(saved.countryOfOrigin);
     }
     draftHydrated.current = true;
   }, [draftKey]);
@@ -456,8 +653,50 @@ export function LabelStudio({
       servingSizeLabel,
       servingsPerContainer,
       items,
+      candleWaxType,
+      candleBurnHours,
+      clpUfiCode,
+      clpSignalWord,
+      clpHazards,
+      clpStatementsText,
+      paoMonths,
+      cosmeticDirections,
+      inciText,
+      fiberComposition,
+      washTemp,
+      bleachRule,
+      tumbleDryRule,
+      ironRule,
+      dryCleanRule,
+      countryOfOrigin,
     });
-  }, [draftKey, productName, brandLine, netWeightText, batchCode, servingSizeG, servingSizeLabel, servingsPerContainer, items]);
+  }, [
+    draftKey,
+    productName,
+    brandLine,
+    netWeightText,
+    batchCode,
+    servingSizeG,
+    servingSizeLabel,
+    servingsPerContainer,
+    items,
+    candleWaxType,
+    candleBurnHours,
+    clpUfiCode,
+    clpSignalWord,
+    clpHazards,
+    clpStatementsText,
+    paoMonths,
+    cosmeticDirections,
+    inciText,
+    fiberComposition,
+    washTemp,
+    bleachRule,
+    tumbleDryRule,
+    ironRule,
+    dryCleanRule,
+    countryOfOrigin,
+  ]);
   const [studioTab, setStudioTab] = useState<"ai" | "classic">("classic");
   const [editedOnce, setEditedOnce] = useState(false);
   const [aiRecipeText, setAiRecipeText] = useState("");
@@ -773,7 +1012,7 @@ export function LabelStudio({
             className={`ls-wb-seg-btn ${studioTab === "classic" ? "ls-wb-seg-active" : ""}`}
           >
             <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
-            <span>Direct Label Editor</span>
+            <span>{chromeUi?.directTab || "Direct Label Editor"}</span>
           </button>
           <button
             type="button"
@@ -783,15 +1022,15 @@ export function LabelStudio({
             className={`ls-wb-seg-btn ${studioTab === "ai" ? "ls-wb-seg-active" : ""}`}
           >
             <Sparkles size={14} aria-hidden="true" style={{ flexShrink: 0, color: studioTab === "ai" ? "#b45309" : "currentColor" }} />
-            <span>AI Recipe Parser</span>
+            <span>{chromeUi?.aiTab || "AI Recipe Parser"}</span>
           </button>
         </div>
         <div className="ls-readiness-bar">
           <span className="ls-readiness-dot" aria-hidden="true" />
           <span>
             {editedOnce
-              ? "Label edits auto-saved locally · Ready for 300 DPI export"
-              : "Live proof synced · Zero signup · Draft auto-saved"}
+              ? chromeUi?.readySaved || "Label edits auto-saved locally · Ready for 300 DPI export"
+              : chromeUi?.readyDefault || "Live proof synced · Zero signup · Draft auto-saved"}
           </span>
         </div>
       </div>
@@ -1102,10 +1341,10 @@ export function LabelStudio({
 
               <details className="ls-optional-drawer">
                 <summary>
-                  <span>+ Add Custom Supplier Ingredient (Optional)</span>
+                  <span>{chromeUi?.addCustomSummary || "+ Add Custom Supplier Ingredient (Optional)"}</span>
                   <span style={{ fontSize: 11.5, color: "#78716c" }}>Manual kcal &amp; grams</span>
                 </summary>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 78px 78px auto", gap: 6, marginTop: 10 }}>
+                <div className="ls-custom-ing-grid">
                   <input
                     className="ls-input"
                     placeholder="Ingredient name"
@@ -1129,7 +1368,7 @@ export function LabelStudio({
                     onChange={(e) => setCustomIngKcal(Number(e.target.value) || 0)}
                   />
                   <button type="button" className="ls-btn ls-btn-outline" onClick={addCustomIngredient}>
-                    Add
+                    {chromeUi?.addBtn || "Add"}
                   </button>
                 </div>
               </details>
@@ -1894,11 +2133,11 @@ export function LabelStudio({
                   <text
                     x="210"
                     y="270"
-                    fontSize="38"
+                    fontSize="30"
                     fontWeight="900"
                     fill="#b45309"
                     textAnchor="middle"
-                    letterSpacing="4"
+                    letterSpacing="2"
                   >
                     LABELSHELF DRAFT
                   </text>
@@ -1938,7 +2177,7 @@ export function LabelStudio({
                 onChange={(e) => setShowCutGuides(e.target.checked)}
                 style={{ width: 18, height: 18 }}
               />
-              <span>Draw faint cut guides (for uncut full-sheet sticker paper)</span>
+              <span>{chromeUi?.cutGuides || "Draw faint cut guides (for uncut full-sheet sticker paper)"}</span>
             </label>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, marginTop: 12 }}>
@@ -1951,8 +2190,8 @@ export function LabelStudio({
                 <Lock size={15} aria-hidden="true" />
                 <span>
                   {isUnlocked
-                    ? "Download Clean 300 DPI Sheet PDF"
-                    : "Unlock Clean 300 DPI Sheet PDF (1 Credit)"}
+                    ? chromeUi?.downloadCta || "Download Clean 300 DPI Sheet PDF"
+                    : chromeUi?.unlockCta || "Unlock Clean 300 DPI Sheet PDF (1 Credit)"}
                 </span>
               </button>
 
@@ -1963,7 +2202,7 @@ export function LabelStudio({
                   disabled={busy}
                   onClick={handleExportSvg}
                 >
-                  Vector SVG (1 Credit)
+                  {chromeUi?.svgCta || "Vector SVG (1 Credit)"}
                 </button>
                 <button
                   type="button"
@@ -1971,7 +2210,7 @@ export function LabelStudio({
                   disabled={busy}
                   onClick={() => handleExportPdf(false)}
                 >
-                  Free Draft PDF
+                  {chromeUi?.freeDraftCta || "Free Draft PDF"}
                 </button>
               </div>
 
@@ -1981,7 +2220,7 @@ export function LabelStudio({
                 disabled={busy}
                 onClick={handleSaveRecipe}
               >
-                Save Editable Formula to Cloud Library
+                {chromeUi?.saveCloudCta || "Save Editable Formula to Cloud Library"}
               </button>
             </div>
 

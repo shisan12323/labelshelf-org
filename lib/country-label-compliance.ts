@@ -15,6 +15,139 @@ export function getLabelComplianceProfile(preset: LabelPreset): LabelComplianceP
   const s = preset.slug;
   const j = preset.jurisdiction;
 
+  if (s === "eu-gpsr-product-safety-label-maker") {
+    return {
+      jurisdiction: "European Union (EU) — General Product Safety Regulation",
+      statuteBadge: "Reg. (EU) 2023/988 (GPSR) · Art. 9 & Art. 16 EURP",
+      heading: "EU GPSR (Regulation 2023/988) Product Safety & EURP Labeling Rules",
+      summary:
+        "All non-food consumer products placed on the EU market—including Amazon EU, Etsy, and Shopify shipments—must carry a batch/serial identifier, manufacturer postal and electronic contact, an EU Responsible Person (EURP), and localized safety warnings in the destination country's official language.",
+      mandatoryRules: [
+        { tag: "GPSR Art. 9", title: "Type, Batch or Serial Traceability", detail: "Identify each SKU or batch clearly on the product or packaging for rapid recall traceability." },
+        { tag: "GPSR Art. 16", title: "EU Responsible Person (EURP)", detail: "Display your EU-based Responsible Person name, street address, and email/electronic contact." },
+        { tag: "6 EU Langs", title: "Destination-Country Safety Warnings", detail: "Render warnings in EN, DE, FR, ES, IT, or PL directly inside the live GPSR builder." },
+        { tag: "300 DPI A4", title: "Avery L7160 & Vector SVG Output", detail: "Export 21-up A4 sticker sheets or crisp vector SVG artwork with zero cloud upload." },
+      ],
+      typographyPrintSpec: "EU A4 Avery L7160 (21-up) · High-contrast vector SVG & 300 DPI PDF.",
+      databaseAttribution: "EU GPSR Reg. (EU) 2023/988 statutory traceability & EURP block layout.",
+      legalBoundary: "LabelShelf formats GPSR packaging artwork; sellers remain responsible for appointing a valid EU Responsible Person and compiling technical safety documentation.",
+    };
+  }
+
+  if (s === "osha-ghs-secondary-container-label") {
+    return {
+      jurisdiction: "United States (US) — OSHA Hazard Communication Standard",
+      statuteBadge: "OSHA 29 CFR 1910.1200 · HCS 2024 · UN GHS",
+      heading: "US OSHA HCS 2024 (29 CFR 1910.1200) Secondary Container Labeling Rules",
+      summary:
+        "Workplace spray bottles, decanted jugs, and secondary tanks holding hazardous chemicals must carry a clear OSHA HCS 2024 label displaying the chemical identifier, DANGER or WARNING signal banner, red-bordered GHS pictograms, and Section 2 SDS hazard statements.",
+      mandatoryRules: [
+        { tag: "29 CFR 1910", title: "DANGER / WARNING Signal Header", detail: "High-contrast red DANGER or amber WARNING header synced directly with your chemical's SDS." },
+        { tag: "UN GHS", title: "Authentic Vector Red-Bordered Diamonds", detail: "Toggle GHS02 Flame, GHS07 Exclamation, and GHS05 Corrosive pictograms in crisp vector geometry." },
+        { tag: "SDS Sec. 2", title: "CAS Number & Hazard Statements", detail: "Display exact CAS #, department identifier, and H/P statements wrapped cleanly without clipping." },
+        { tag: "Avery 5163", title: "10-Up 4×2 in Chemical-Resistant Sheet", detail: "Imposed for Avery 5163 polyester/vinyl sticker sheets plus infinitely scalable vector SVG." },
+      ],
+      typographyPrintSpec: "US Letter Avery 5163 (10-up, 4×2 in) · Waterproof polyester stock recommended · 300 DPI.",
+      databaseAttribution: "OSHA HCS 2024 (29 CFR 1910.1200) & UN GHS Rev. 7 vector pictograms.",
+      legalBoundary: "Always transcribe exact signal words, pictograms, and H/P statements from Section 2 of your supplier's official Safety Data Sheet (SDS).",
+    };
+  }
+
+  if (s === "france-epr-triman-packaging-label") {
+    return {
+      jurisdiction: "France (FR) — Loi AGEC Extended Producer Responsibility",
+      statuteBadge: "France Loi AGEC · Art. L541-9-3 · Triman & Info-Tri",
+      heading: "France Loi AGEC EPR Triman & Info-Tri Packaging Sorting Rules",
+      summary:
+        "Consumer packaging, textiles, and paper placed on the French market must display the Triman pictogram paired with Info-Tri sorting instructions ('PENSEZ AU TRI !'), FR country badge, and producer EPR registration (IDU via Citeo, Léko, or Refashion).",
+      mandatoryRules: [
+        { tag: "Loi AGEC", title: "Vector Triman + Info-Tri Layout", detail: "Pairs the Triman silhouette and sorting arrows with French 'PENSEZ AU TRI !' guidance." },
+        { tag: "IDU EPR", title: "Producer Unique Identifier (IDU)", detail: "Displays your Citeo, Léko, or Refashion FR producer IDU cleanly on box or insert labels." },
+        { tag: "3 Streams", title: "Emballage, Textile & Papier Modes", detail: "Switch between household packaging, Refashion textile, and paper sorting notices in one click." },
+        { tag: "consignesdetri", title: "Statutory Local-Rule Disclaimer", detail: "Includes the mandatory 'Consigne pouvant varier localement : www.consignesdetri.fr' line." },
+      ],
+      typographyPrintSpec: "EU A4 Avery L7160 (21-up) · Pure vector SVG & 300 DPI PDF.",
+      databaseAttribution: "France Loi AGEC Art. L541-9-3 · Citeo / Refashion Info-Tri specification.",
+      legalBoundary: "Confirm final pictogram dimensions and color usage against your accredited French PRO (Citeo/Refashion) graphic charter.",
+    };
+  }
+
+  if (s === "eu-ce-ukca-compliance-product-label") {
+    return {
+      jurisdiction: "European Economic Area & Great Britain — CE / UKCA / WEEE",
+      statuteBadge: "EU CE (768/2008/EC) · UK UKCA · WEEE 2012/19/EU",
+      heading: "EU CE, UKCA & WEEE Electrical/Product Conformity Nameplate Rules",
+      summary:
+        "Hardware, electronics, and regulated consumer goods sold in the EEA and Great Britain must bear a legible conformity rating nameplate showing model number, electrical/technical ratings, manufacturer identity, and applicable CE, UKCA, and crossed-out WEEE bin marks.",
+      mandatoryRules: [
+        { tag: "CE ≥5mm", title: "Official Twin-Circle CE Geometry", detail: "Renders Decision 768/2008/EC geometric CE proportions rather than plain font letters." },
+        { tag: "UKCA", title: "Great Britain Conformity Mark", detail: "Toggle UKCA mark alongside CE for dual EEA + UK retail packaging and product housings." },
+        { tag: "WEEE", title: "2012/19/EU Crossed-Out Wheelie Bin", detail: "Includes the solid bottom-bar WEEE symbol required on electrical and electronic equipment." },
+        { tag: "Rating", title: "Model #, Voltage/Wattage & Origin", detail: "Pure vector SVG scales sharply onto tiny anodized/polyester serial rating plates." },
+      ],
+      typographyPrintSpec: "EU A4 Avery L7160 or pure vector SVG for thermal-transfer polyester rating plates.",
+      databaseAttribution: "EU Decision 768/2008/EC (CE), UK BEIS UKCA & Directive 2012/19/EU (WEEE) vector marks.",
+      legalBoundary: "Affix CE or UKCA marks only after completing mandatory conformity testing, compiling your Technical File, and signing an EU/UK Declaration of Conformity.",
+    };
+  }
+
+  if (s === "italy-conai-environmental-packaging-label") {
+    return {
+      jurisdiction: "Italy (IT) — CONAI Environmental Packaging Mandate",
+      statuteBadge: "Italy D.Lgs. 116/2020 · Decision 97/129/EC · CONAI",
+      heading: "Italy CONAI Environmental Packaging (D.Lgs. 116/2020) Labeling Rules",
+      summary:
+        "All consumer and B2B packaging placed on the Italian market—including Amazon.it FBA and cross-border e-commerce—must declare alphanumeric Decision 97/129/EC material codes (PAP 20/21, LDPE 4, PET 1, PP 5, GL 70, ALU 41, FE 40) plus Italian Raccolta Differenziata collection streams.",
+      mandatoryRules: [
+        { tag: "97/129/CE", title: "Alphanumeric Material ID Codes", detail: "Select up to 4 packaging components (carton, polybag, bottle, cap, glass jar, metal tin)." },
+        { tag: "CONAI Stream", title: "Italian Raccolta Differenziata Streams", detail: "Maps every code automatically to CARTA, PLASTICA, VETRO, or METALLI with color coding." },
+        { tag: "Comune Note", title: "Mandatory Municipal Verification Line", detail: "Prints 'Verifica le disposizioni del tuo Comune' directly below the packaging matrix." },
+        { tag: "300 DPI A4", title: "Avery L7160 Sheets & Vector SVG", detail: "Export clean print-ready A4 sticker sheets or scalable SVG for master box artwork." },
+      ],
+      typographyPrintSpec: "EU A4 Avery L7160 (21-up) · Color or monochrome vector SVG & 300 DPI PDF.",
+      databaseAttribution: "Italy Legislative Decree 116/2020 & EU Decision 97/129/EC (CONAI guidelines).",
+      legalBoundary: "Verify exact resin/material composition codes with your packaging supplier before applying Decision 97/129/EC identifiers.",
+    };
+  }
+
+  if (s === "eu-ppwr-dpp-digital-product-passport-label") {
+    return {
+      jurisdiction: "European Union (EU) — PPWR & ESPR Digital Product Passport",
+      statuteBadge: "EU PPWR 2025/40 · ESPR 2024/1781 · GS1 Digital Link QR",
+      heading: "EU PPWR (2025/40) & ESPR Digital Product Passport (DPP) QR Rules",
+      summary:
+        "The EU Packaging and Packaging Waste Regulation (PPWR, Reg. 2025/40, applying Aug 2026), Battery Regulation (EU) 2023/1542 (Feb 2027), and ESPR (Reg. 2024/1781) introduce scannable GS1 Digital Link QR data carriers linked to Digital Product Passports and packaging circularity disclosures.",
+      mandatoryRules: [
+        { tag: "ISO 18004", title: "Genuine Scannable GS1 Digital Link QR", detail: "Encodes live https://id.gs1.org/01/{GTIN}/21/{Serial} or custom HTTPS resolver URLs with zero redirectors." },
+        { tag: "GTIN + (21)", title: "14-Digit GTIN & Batch/Serial Identifiers", detail: "Formats machine-readable and human-readable GS1 Application Identifiers (01) and (21)." },
+        { tag: "4 ESPR Groups", title: "Battery, Textile, Electronics & Packaging", detail: "Switches regulatory headers between EU Battery Passport, Textile/Electronics ESPR, and PPWR." },
+        { tag: "Circularity", title: "PPWR Recycled-Content Disclosure", detail: "Highlights post-consumer recycled percentage and packaging material code right beside the QR." },
+      ],
+      typographyPrintSpec: "EU A4 Avery L7160 (21-up) · High-contrast Error-Correction Level M vector QR SVG & 300 DPI PDF.",
+      databaseAttribution: "ISO/IEC 18004 QR matrix · GS1 Digital Link URI · EU PPWR 2025/40 & ESPR 2024/1781.",
+      legalBoundary: "Ensure your hosted DPP resolver URL remains live and returns the mandatory delegated-act dataset required for your product category.",
+    };
+  }
+
+  if (s === "amazon-fba-fnsku-product-label-sheet") {
+    return {
+      jurisdiction: "Amazon FBA Inbound Prep — US, EU & Global Fulfillment",
+      statuteBadge: "ISO/IEC 15417 Code 128B · FNSKU · Avery 5160 (30-Up)",
+      heading: "Amazon FBA FNSKU Barcode & 30-Up Avery 5160 Sheet Specifications",
+      summary:
+        "Amazon fulfillment centers require every commingled-free unit to carry a crisp, scannable ISO/IEC 15417 Code 128B FNSKU barcode (X00.../B0...), truncated product title, item condition ('New'), and optional expiration/lot date printed with ample quiet zones.",
+      mandatoryRules: [
+        { tag: "Code 128B", title: "Authentic ISO/IEC 15417 Vector Bars", detail: "Encodes real quiet-zone Code 128B FNSKU bars scanned cleanly by warehouse laser & camera scanners." },
+        { tag: "30-Up 5160", title: "Exact 2.625 × 1 in Avery 5160 Geometry", detail: "Imposed in PostScript points for zero margin drift on US Letter 30-up label sheets." },
+        { tag: "Condition", title: "Required Title, Condition & Lot/EXP", detail: "Prints Product Title, New/Used/Refurbished condition, and optional Expiration/Lot date below the barcode." },
+        { tag: "300 DPI", title: "No Anti-Aliasing Blur on Bars", detail: "Vector SVG and 300 DPI PDF keep narrow bar widths razor sharp on laser and thermal printers." },
+      ],
+      typographyPrintSpec: "US Letter Avery 5160 (30-up, 2.625×1 in) · Print at 100% Actual Size · 300 DPI.",
+      databaseAttribution: "ISO/IEC 15417 Code 128B barcode encoder + Avery 5160 PostScript sheet geometry.",
+      legalBoundary: "Always test-scan one printed FNSKU sample with a barcode scanner or Amazon Seller app before applying to inbound FBA cartons.",
+    };
+  }
+
   if (s === "dietary-supplement-facts-maker") {
     return {
       jurisdiction: "United States (US) — FDA Dietary Supplements",

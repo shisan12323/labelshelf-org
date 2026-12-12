@@ -1,17 +1,19 @@
 import type { RecipeItem } from "./nutrition-db";
 import type { SheetTemplateId } from "./pdf-sheet";
 
-export type LabelCategory = "food" | "candle" | "cosmetics" | "garment";
+export type LabelCategory = "food" | "candle" | "cosmetics" | "garment" | "compliance";
 export type LabelJurisdiction =
   | "fda"
   | "eu"
   | "jp"
   | "uk"
   | "ca"
+  | "au"
   | "astm"
   | "clp"
   | "inci"
-  | "iso";
+  | "iso"
+  | "compliance";
 
 export interface LabelPresetConfig {
   productName: string;
@@ -1534,7 +1536,7 @@ export const LABEL_PRESETS: LabelPreset[] = [
     h1: "Pet Food & Dog Treat Label Maker",
     subtitle:
       "Calculate protein, fat, fiber, and calorie content per treat from oats, peanut butter, pumpkin, and dehydrated chicken with descending weight order.",
-    badgeText: "Pet Treats · Bakery",
+    badgeText: "US AAFCO · Pet Food & Treats",
     defaultConfig: {
       productName: "Peanut & Oat Crunchy Dog Biscuits",
       brandLine: "Bramble Paw Bakery",
@@ -2319,7 +2321,7 @@ export const LABEL_PRESETS: LabelPreset[] = [
   buildPreset({
     slug: "australia-fsanz-nutrition-panel-maker",
     category: "food",
-    jurisdiction: "eu",
+    jurisdiction: "au",
     sheetTemplate: "avery-l7160",
     coreKeyword: "Australia FSANZ nutrition information panel maker",
     subKeywords: ["FSANZ NIP generator per serving per 100g", "Australia PEAL plain English allergen label", "New Zealand food nutrition label PDF"],
@@ -2369,8 +2371,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "amazon-fba-fnsku-product-label-sheet",
-    category: "food",
-    jurisdiction: "fda",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-5160",
     coreKeyword: "Amazon FBA product & Avery 5160 label sheet maker",
     subKeywords: ["Amazon FBA 30-up Avery 5160 label PDF", "FBA food & supplement compliance sticker", "private label product batch & warning sheet"],
@@ -2475,8 +2477,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "eu-gpsr-product-safety-label-maker",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-l7160",
     coreKeyword: "EU GPSR product safety label maker",
     subKeywords: ["Regulation EU 2023/988 label generator", "EU Responsible Person EURP packaging sticker", "Amazon EU GPSR compliance label"],
@@ -2518,8 +2520,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "osha-ghs-secondary-container-label",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-5163",
     coreKeyword: "OSHA GHS secondary container label generator",
     subKeywords: ["OSHA 29 CFR 1910.1200 spray bottle label", "HCS 2024 workplace chemical label SVG", "red diamond GHS secondary container sticker"],
@@ -2555,14 +2557,14 @@ export const LABEL_PRESETS: LabelPreset[] = [
       { q: "When is an OSHA secondary container label required?", a: "Whenever a hazardous chemical is poured into a secondary bottle or tank and is not under the continuous immediate control of the person who transferred it." },
       { q: "Where do I find the exact Signal Word and H-statements for my chemical?", a: "Copy them directly from Section 2 (Hazard Identification) of your supplier's official Safety Data Sheet (SDS)." },
       { q: "What sticker material should I print OSHA spray-bottle labels on?", a: "Use waterproof, chemical-resistant matte polyester or vinyl Avery 5163 (4 × 2 in) sheets so solvents don't smear the ink." },
-      { q: "Is this free to preview and export as SVG?", a: "Yes — you can build and download the live OSHA GHS vector SVG right above with zero signup." },
+      { q: "Is this free to preview and test print?", a: "Yes — preview live and download a free watermarked draft PDF right above with zero signup, or unlock clean 300 DPI Avery 5163 sheets and unwatermarked vector SVG with a one-time credit pack from $19." },
     ],
   }),
 
   buildPreset({
     slug: "france-epr-triman-packaging-label",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-l7160",
     coreKeyword: "France EPR Triman & Info-Tri packaging label maker",
     subKeywords: ["Loi AGEC Info-Tri sorting label France", "IDU Citeo Refashion Triman packaging block", "France recycling sorting label SVG"],
@@ -2604,8 +2606,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "eu-ce-ukca-compliance-product-label",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-l7160",
     coreKeyword: "EU CE & UKCA product compliance nameplate maker",
     subKeywords: ["CE marking UKCA WEEE rating plate SVG", "electronics compliance label generator", "product conformity sticker A4 PDF"],
@@ -2647,8 +2649,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "italy-conai-environmental-packaging-label",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-l7160",
     coreKeyword: "Italy CONAI environmental packaging label generator",
     subKeywords: ["PAP 21 LDPE 4 GL 70 Italy label", "etichettatura ambientale imballaggi D.Lgs 116/2020", "Amazon Italy CONAI recycling sticker SVG"],
@@ -2696,8 +2698,8 @@ export const LABEL_PRESETS: LabelPreset[] = [
 
   buildPreset({
     slug: "eu-ppwr-dpp-digital-product-passport-label",
-    category: "candle",
-    jurisdiction: "clp",
+    category: "compliance",
+    jurisdiction: "compliance",
     sheetTemplate: "avery-l7160",
     coreKeyword: "EU PPWR & Digital Product Passport DPP QR label generator",
     subKeywords: ["EU ESPR Digital Product Passport QR code", "EU PPWR Regulation 2025/40 packaging label", "GS1 Digital Link DPP sticker SVG"],

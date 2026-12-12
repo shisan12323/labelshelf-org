@@ -123,12 +123,14 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
             initialCategory="food"
             initialJurisdiction={initialJurisdiction}
             initialSheetTemplate={initialSheet}
+            presetSlug={`home-${locale}`}
+            locale={locale}
           />
         </div>
       </div>
 
       <div className="ls-container">
-        <SaasConversionShowcase />
+        <SaasConversionShowcase locale={locale} />
 
         {/* H2 #1: Curated Flagship Label Templates (Scalable Hub-and-Spoke) */}
         <section id="presets" className="ls-section" style={{ borderTop: "none" }}>
@@ -177,7 +179,7 @@ export function HomeLandingView({ locale = "en" }: { locale?: Locale }) {
 
             <figure className="ls-og-figure">
               <img
-                src="/og/home.png"
+                src={locale === "en" ? "/og/home.png" : `/og/locale-${locale}.png`}
                 alt="LabelShelf multi-jurisdiction compliance nutrition, candle, cosmetics INCI, and garment care studio"
                 width={1200}
                 height={630}

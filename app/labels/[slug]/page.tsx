@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
 import { GovComplianceLabelBuilder } from "@/components/GovComplianceLabelBuilder";
 import { LabelStudio } from "@/components/LabelStudio";
+import { DirectCheckoutButton } from "@/components/PricingClient";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credit-packs";
 import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
@@ -26,22 +27,26 @@ export async function generateMetadata({
   if (!preset) return {};
 
   const canonical = `https://labelshelf.org/labels/${preset.slug}`;
+  const compactTitle =
+    preset.title.length > 55
+      ? `${preset.title.split("—")[0].split("(")[0].trim().slice(0, 52).trim()} | LabelShelf`
+      : `${preset.title} | LabelShelf`;
   return {
-    title: preset.title,
+    title: { absolute: compactTitle },
     description: preset.metaDescription,
     alternates:
       preset.slug === "eu-lmiv-nutrition-table-generator"
         ? { canonical, languages: EU_LOCALIZED_HREFLANG_LANGUAGES }
         : { canonical },
     openGraph: {
-      title: preset.title,
+      title: compactTitle,
       description: preset.metaDescription,
       url: canonical,
       images: [{ url: preset.ogImage, width: 1200, height: 630, alt: preset.ogAlt }],
     },
     twitter: {
       card: "summary_large_image",
-      title: preset.title,
+      title: compactTitle,
       description: preset.metaDescription,
       images: [preset.ogImage],
     },
@@ -846,15 +851,15 @@ export default async function LabelPresetPage({
 
   const reviewsSection = (
     <section key="reviews" className="ls-section">
-      <h2 className="ls-h2">Verified Packaging &amp; Compliance Fit for {rich.coreKeyword}</h2>
+      <h2 className="ls-h2">{rich.reviewsHeading}</h2>
       <div className="ls-card-grid ls-card-grid-3" style={{ marginTop: 16, gap: 18 }}>
-        {rich.reviews.map((r, idx) => (
+        {rich.workflowSpecs.map((r, idx) => (
           <article key={r.context} className="ls-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <span className="ls-badge" style={{ alignSelf: "flex-start" }}>
               Workflow Spec #{idx + 1} · {r.context}
             </span>
             <p style={{ margin: 0, fontSize: 14, color: "var(--ls-ink)", lineHeight: 1.65 }}>
-              Built for <strong>{r.role}</strong> print runs — generates crisp 300 DPI sheets and vector SVG locally with zero monthly subscription.
+              <strong>{r.role}:</strong> {r.summary}
             </p>
             <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e5dccb", fontSize: 12.5, color: "#15803d", fontWeight: 700 }}>
               ✓ Live Browser Proof · 7-Day 100% Guarantee
@@ -960,11 +965,12 @@ export default async function LabelPresetPage({
           initialJurisdiction={preset.jurisdiction}
           initialSheetTemplate={preset.sheetTemplate}
           initialConfig={preset.defaultConfig}
+          presetSlug={preset.slug}
           locale={preset.slug === "german-naehrwerttabelle-bls-rechner" ? "de" : "en"}
         />
       )}
 
-      <SaasConversionShowcase />
+      <SaasConversionShowcase category={preset.category} standardBadge={compliance.statuteBadge} />
 
       {orderedBodySections}
 
@@ -1013,9 +1019,12 @@ export default async function LabelPresetPage({
                   <li key={f}>{f}</li>
                 ))}
               </ul>
-              <Link href="/pricing" className="ls-btn ls-btn-primary" style={{ marginTop: "auto", textAlign: "center" }}>
-                <span>Choose {pack.name}</span>
-              </Link>
+              <DirectCheckoutButton
+                packId={pack.id}
+                priceUsd={pack.priceUsd}
+                label={`Unlock ${pack.name} — $${pack.priceUsd}`}
+                primary={pack.badge === "Most Popular"}
+              />
             </article>
           ))}
         </div>

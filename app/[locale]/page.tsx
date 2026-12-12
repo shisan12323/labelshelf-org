@@ -20,18 +20,23 @@ export async function generateMetadata({
   const { locale } = await params;
   if (!isValidLocale(locale) || locale === "en") return {};
   const dict = I18N_DICT[locale];
+  const rawClean = dict.metaTitle
+    .replace(/^LabelShelf\s*[—–\-|:]\s*/i, "")
+    .replace(/\s*[|—–-]\s*LabelShelf\s*$/i, "")
+    .trim();
+  const shortTitle = rawClean.length > 54 ? rawClean.slice(0, 54).replace(/[\s,&–—-]+$/, "").trim() : rawClean;
   return {
-    title: dict.metaTitle,
+    title: { absolute: `${shortTitle} | LabelShelf` },
     description: dict.metaDescription,
     alternates: {
       canonical: `https://labelshelf.org/${locale}`,
       languages: HOME_HREFLANG_LANGUAGES,
     },
     openGraph: {
-      title: dict.metaTitle,
+      title: `${shortTitle} | LabelShelf`,
       description: dict.metaDescription,
       url: `https://labelshelf.org/${locale}`,
-      images: [{ url: "/og/home.png", width: 1200, height: 630, alt: dict.heroH1 }],
+      images: [{ url: `/og/locale-${locale}.png`, width: 1200, height: 630, alt: dict.heroH1 }],
     },
   };
 }

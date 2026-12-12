@@ -1,4 +1,5 @@
 import type { LabelPreset } from "@/lib/label-presets";
+import { getLabelComplianceProfile } from "@/lib/country-label-compliance";
 import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
 
 export interface LabelRichContent {
@@ -28,7 +29,7 @@ export interface LabelRichContent {
   personasHeading: string;
   personas: Array<{ role: string; badge: string; scenario: string; outcome: string; takeaway: string }>;
   reviewsHeading: string;
-  reviews: Array<{ author: string; role: string; context: string; quote: string }>;
+  workflowSpecs: Array<{ role: string; context: string; summary: string }>;
   pricingHeading: string;
   pricingSub: string;
   faqHeading: string;
@@ -44,7 +45,7 @@ const CAT_PROFILES: Record<
     longtailPhrase: string;
     scenePhrase: string;
     personas: Array<{ role: string; badge: string; scenario: string; outcome: string; takeaway: string }>;
-    reviews: Array<{ author: string; role: string; context: string; quote: string }>;
+    workflowSpecs: Array<{ role: string; context: string; summary: string }>;
     boundaries: [string, string, string, string];
   }
 > = {
@@ -57,7 +58,7 @@ const CAT_PROFILES: Record<
         role: "Cottage Bakery & Granola Founder",
         badge: "FDA 2020 & Allergens",
         scenario: "Prepares four seasonal granola SKUs for local farm shops and farmers markets without spending $1,500 on a commercial food lab.",
-        outcome: "Pastes each kitchen recipe into AI Smart Mode, checks FDA Low Sugar / Source of Fiber thresholds, and prints Avery 5163 300 DPI sheets at home.",
+        outcome: "Enters exact gram weights in the Direct Editor or AI Recipe Parser, checks allergen flags, and prints Avery 5163 300 DPI sheets at home.",
         takeaway: "Gets retail-ready compliance stickers onto every jar the same afternoon.",
       },
       {
@@ -75,31 +76,28 @@ const CAT_PROFILES: Record<
         takeaway: "Turns complex food-labeling rules into a repeatable 3-minute batch workflow.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Hannah S.",
-        role: "Founder, Hearth & Crumb Bakery",
+        role: "Small-Batch Bakery & Pantry Makers",
         context: "FDA 2020 Nutrition Facts + Avery 5163",
-        quote: "Pasting my notes app recipe into AI Smart Mode converted cups and eggs into grams instantly and caught walnut allergen bolding automatically.",
+        summary: "Converts ingredient weights into descending statements, bolds Big-9 allergens, and aligns 10-up 4×2 in sheets cleanly.",
       },
       {
-        author: "Matthias W.",
-        role: "Artisan Jam Maker, Bavaria",
+        role: "EU Specialty Food Producers",
         context: "German BLS 4.0 & Avery L7160 A4",
-        quote: "Finally a modern replacement for old German recipe calculators — clean kJ/kcal math and the 21-up A4 PDF lined up with our L7160 stickers on the first print.",
+        summary: "Computes dual kJ/kcal and Na×2.5 salt values per 100g and imposes 21-up A4 sticker sheets with exact millimeter margins.",
       },
       {
-        author: "Aoi T.",
-        role: "Specialty Confectionery, Kyoto",
+        role: "Japan Retail Confectionery Teams",
         context: "Japan Food Labeling Act + A-One 28912",
-        quote: "Having MEXT nutrient math, Japanese allergen flags, and A-One 28912 imposition in one browser tab saved our pop-up launch.",
+        summary: "Applies statutory 食塩相当量 (Na×2.54) math, flags 特定原材料8品目 allergens, and formats 12-up A-One A4 print PDFs.",
       },
     ],
     boundaries: [
       "Calculates theoretical nutrition from official USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT reference tables — does not replace laboratory bomb-calorimetry testing when cooking loss or fermentation drastically alters moisture.",
       "Does not issue GS1 / UPC / EAN retail barcodes or register products with national food safety agencies.",
       "Legal claim compliance checks (Low Sugar, High Protein) provide regulatory guidance; always confirm final packaging claims with a local food labeling consultant before large commercial runs.",
-      "Custom proprietary spice blends or third-party glazes should have their supplier spec-sheet values entered manually in Classic Mode.",
+      "Custom proprietary spice blends or third-party glazes should have their supplier spec-sheet values entered manually in the Direct Label Editor.",
     ],
   },
   candle: {
@@ -118,7 +116,7 @@ const CAT_PROFILES: Record<
         role: "European Fragrance & Wax Melt Studio",
         badge: "EU / UK CLP 1272/2008",
         scenario: "Must display exact CLP signal words (WARNING / DANGER), GHS07/GHS09 hazard diamonds, H/P statements, and UFI codes on every scented tin.",
-        outcome: "Selects CLP hazard pictograms and enters the fragrance UFI code in Classic Mode to export razor-sharp A4 Avery L7160 print sheets.",
+        outcome: "Selects CLP hazard pictograms and enters the fragrance UFI code in the Direct Editor to export razor-sharp A4 Avery L7160 print sheets.",
         takeaway: "Keeps every seasonal scent drop aligned with EU/UK CLP visibility rules.",
       },
       {
@@ -129,24 +127,21 @@ const CAT_PROFILES: Record<
         takeaway: "Cuts label waste on limited-edition holiday collections.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Lauren D.",
-        role: "Owner, Cedar & Ember Candles",
+        role: "Artisan Candle Makers",
         context: "ASTM F2417 + Avery 5160",
-        quote: "Crisp 300 DPI warning icons that stay readable even on 2-inch jar bottoms. Zero subscription fees made it a no-brainer.",
+        summary: "Renders legible flame-safety icons and wick-trim instructions sized cleanly for 2-inch round jar bottoms.",
       },
       {
-        author: "Sophie B.",
-        role: "Wax Melt Brand, Bristol",
+        role: "UK & EU Wax Melt Studios",
         context: "UK/EU CLP Hazard & UFI",
-        quote: "Clean red-bordered GHS diamonds and tidy H/P statement wrapping — printed straight onto our A4 matte sticker paper.",
+        summary: "Generates crisp red-bordered GHS diamonds, 16-character UFI lines, and tidy H/P statement wrapping.",
       },
       {
-        author: "Felix H.",
-        role: "Home Fragrance Studio, Cologne",
+        role: "Home Fragrance Brands",
         context: "Avery L7160 A4 Imposition",
-        quote: "Saved us hours of aligning vector diamonds in Canva. Every sheet cut aligns accurately.",
+        summary: "Exports 21-up A4 sheets and scalable vector SVGs aligned to matte polyester sticker stock on the first print.",
       },
     ],
     boundaries: [
@@ -179,28 +174,25 @@ const CAT_PROFILES: Record<
         role: "Indie Bath Salt & Balm Studio",
         badge: "Rapid Seasonal SKUs",
         scenario: "Launches monthly limited-edition essential-oil blends needing fast lot-number and INCI updates.",
-        outcome: "Clones saved recipes from the Cloud Library, swaps botanical oils, and exports clean print sheets in two minutes.",
+        outcome: "Re-uses saved INCI templates, swaps botanical oils, and exports clean print sheets in two minutes.",
         takeaway: "Removes layout bottlenecks before weekend craft markets.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Nadia K.",
-        role: "Founder, Botanical Soap Atelier",
+        role: "Cold-Process Soap Ateliers",
         context: "INCI + 12M PAO + Avery 5163",
-        quote: "The PAO open-jar icon and clean INCI typography look straight out of a boutique European pharmacy.",
+        summary: "Pairs descending INCI declarations with vector open-jar PAO icons and lot traceability for boutique bar wraps.",
       },
       {
-        author: "Elena M.",
-        role: "Indie Skincare Formulator",
+        role: "Indie Skincare Formulators",
         context: "Vector SVG for Dropper Bottles",
-        quote: "Vector SVG output stayed razor sharp at tiny dropper-bottle dimensions where raster tools turned blurry.",
+        summary: "Maintains razor-sharp 5–6 pt micro-typography in pure vector SVG for 15 ml and 30 ml glass vials.",
       },
       {
-        author: "Rika O.",
-        role: "Handmade Balm Studio, Tokyo",
-        context: "A-One 28912 A4 Sticker PDF",
-        quote: "Easy lot-code edits and exact A-One A4 margins saved us from testing five wasted sticker sheets.",
+        role: "Small-Batch Balm Producers",
+        context: "A-One 28912 & Avery L7160 Sheets",
+        summary: "Aligns waterproof BOPP and coated matte sticker sheets at 300 DPI without browser scaling drift.",
       },
     ],
     boundaries: [
@@ -237,24 +229,21 @@ const CAT_PROFILES: Record<
         takeaway: "Meets FTC and EU textile labeling clarity rules cleanly.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Beatriz F.",
-        role: "Founder, Lisbon Linen Studio",
+        role: "Independent Apparel Studios",
         context: "ISO 3758 Vector SVG Care Tags",
-        quote: "Our woven label supplier accepted the vector SVG immediately with zero redraw fees.",
+        summary: "Outputs press-ready vector care symbol rows ready for woven satin trim vendors without redraw fees.",
       },
       {
-        author: "Chloe R.",
-        role: "Knitwear Designer",
-        context: "Hand-Wash Care Hang Tag Stickers",
-        quote: "Clean icons, crisp fiber percentages, and instant 30-up sticker sheets for our boutique hang tags.",
+        role: "Knitwear & Boutique Designers",
+        context: "Hang-Tag & Care Sticker Sheets",
+        summary: "Formats fiber percentages, Country of Origin, and wash symbols cleanly onto 30-up and 21-up sheets.",
       },
       {
-        author: "Kenji W.",
-        role: "Streetwear Brand Ops",
+        role: "Private-Label Clothing Ops",
         context: "Multi-SKU Garment Care Archive",
-        quote: "Saving each fabric blend in our library makes re-issuing care tags across new drops fast and repeatable.",
+        summary: "Keeps fabric blend presets and ISO 3758:2023 icon sequences consistent across seasonal collections.",
       },
     ],
     boundaries: [
@@ -264,140 +253,304 @@ const CAT_PROFILES: Record<
       "Test heat-transfer or printable cotton-tape sizing on one sample before bulk printing.",
     ],
   },
+  compliance: {
+    subPhrase: "Statutory Regulatory, Barcode, EPR & Industrial Label Artwork",
+    longtailPhrase: "300 DPI Avery 5160 / 5163 / L7160 Sheets & Vector SVG",
+    scenePhrase: "Amazon FBA Sellers, EU Importers, Hardware Brands & Warehouse Safety Teams",
+    personas: [
+      {
+        role: "Cross-Border Amazon EU & FBA Seller",
+        badge: "FBA / GPSR / EPR Ready",
+        scenario: "Needs compliant FNSKU 30-up barcodes, EU Responsible Person (EURP) stickers, France Triman, and Italy CONAI blocks before inbound shipment cutoff.",
+        outcome: "Enters exact SKU, IDU, or EURP details in the dedicated compliance builder and exports 300 DPI Avery 5160 / L7160 sheets locally in 60 seconds.",
+        takeaway: "Prevents costly warehouse rejections and marketplace listing suspensions without monthly label subscriptions.",
+      },
+      {
+        role: "Hardware, Electronics & Consumer Goods Importer",
+        badge: "CE · UKCA · WEEE · EU DPP",
+        scenario: "Must affix official geometric CE/UKCA/WEEE nameplates or scannable GS1 Digital Link DPP QR codes across small-batch product runs.",
+        outcome: "Toggles required statutory marks or encodes a live GS1 Digital Link QR matrix and exports pure vector SVG for thermal-transfer or box printing.",
+        takeaway: "Delivers sharp, distortion-free vector compliance artwork ready for factories and fulfillment centers.",
+      },
+      {
+        role: "Warehouse, Lab & Janitorial Safety Coordinator",
+        badge: "OSHA HCS 2024 · 29 CFR 1910.1200",
+        scenario: "Decants cleaning solvents and industrial chemicals into workplace spray bottles requiring immediate DANGER/WARNING banners and red GHS diamonds.",
+        outcome: "Selects matching SDS Section 2 pictograms and hazard text to print chemical-resistant 10-up Avery 5163 polyester labels on demand.",
+        takeaway: "Keeps secondary containers audit-ready without waiting on third-party print vendors.",
+      },
+    ],
+    workflowSpecs: [
+      {
+        role: "Amazon FBA & EU E-Commerce Sellers",
+        context: "ISO 15417 Code 128B · GPSR · Triman · CONAI",
+        summary: "Generates scannable FNSKU sheets and mandatory EU packaging/traceability blocks locally with zero server upload.",
+      },
+      {
+        role: "Hardware & Industrial Product Teams",
+        context: "CE / UKCA / WEEE · GS1 Digital Link DPP QR",
+        summary: "Renders official vector conformity symbols and ISO/IEC 18004 QR matrices that stay crisp at small nameplate sizes.",
+      },
+      {
+        role: "Workplace Safety & Warehouse Managers",
+        context: "OSHA 29 CFR 1910.1200 · Avery 5163 10-Up",
+        summary: "Formats red-bordered GHS pictograms and SDS Section 2 statements directly onto waterproof 4×2 in sticker sheets.",
+      },
+    ],
+    boundaries: [
+      "Formats statutory regulatory artwork, ISO/IEC 15417 barcodes, and ISO/IEC 18004 QR carriers directly from the details you enter; does not act as an EU Responsible Person, PRO, or accredited test lab.",
+      "Always verify CE/UKCA Declarations of Conformity, French PRO IDUs, Italian material codes, or SDS Section 2 hazard classifications with your supplier or compliance advisor.",
+      "Does not submit registrations to ECHA, CITEO, CONAI, or government safety portals.",
+      "Always test-scan one printed FNSKU barcode or DPP QR sample before applying labels to bulk retail or FBA shipments.",
+    ],
+  },
 };
 
 export function getLabelRichContent(preset: LabelPreset, index: number): LabelRichContent {
   const coreKeyword = preset.h1.split("—")[0].split("(")[0].trim();
-  const profile = CAT_PROFILES[preset.category];
+  const profile = CAT_PROFILES[preset.category] || CAT_PROFILES.compliance;
+  const compliance = getLabelComplianceProfile(preset);
+  const isDedicated = DEDICATED_COMPLIANCE_SLUGS.has(preset.slug);
   const layoutVariant = (index % 5) as 0 | 1 | 2 | 3 | 4;
-  const jurisMap: Record<string, string> = {
-    fda: "US FDA 2020 (21 CFR 101)",
-    eu: "EU LMIV 1169/2011 (Big-7)",
-    jp: "Japan Food Labeling Act (食品表示法)",
-    uk: "UK FSA Traffic Light + Natasha's Law",
-    ca: "Canada CFIA Bilingual EN/FR",
-    astm: "US ASTM F2417 Candle Safety",
-    clp: "EU / UK CLP 1272/2008 Hazard",
-    inci: "EU 1223/2009 & US FDA INCI",
-    iso3758: "ISO 3758 International Care",
-  };
-  const standardName = jurisMap[preset.jurisdiction] || preset.badgeText;
 
-  const extraFaqs = [
+  const sheetMap: Record<string, string> = {
+    "avery-5160": "Avery 5160 (30-Up, US Letter)",
+    "avery-5163": "Avery 5163 (10-Up, 4×2 in)",
+    "avery-5164": "Avery 5164 (6-Up, 3⅓×4 in)",
+    "avery-l7160": "Avery L7160 (21-Up, EU A4)",
+    "aone-28912": "A-One 28912 (12-Up, Japan A4)",
+    single: "Single Die-Cut High-Res Proof",
+  };
+  const standardName = compliance.statuteBadge || preset.badgeText;
+  const sheetName = sheetMap[preset.sheetTemplate] || "300 DPI Sticker Sheet";
+
+  const isFoodEngine = preset.category === "food" && !isDedicated;
+  const isNutritionDedicated =
+    preset.slug === "australia-fsanz-nutrition-panel-maker" ||
+    preset.slug === "pet-food-guaranteed-analysis-label" ||
+    preset.slug === "dietary-supplement-facts-maker" ||
+    preset.slug === "canada-fop-nutrition-symbol-generator";
+
+  const dataBasisShort = isFoodEngine
+    ? "USDA FDC · BLS 4.0 · MEXT"
+    : preset.slug === "australia-fsanz-nutrition-panel-maker"
+      ? "FSANZ Std. 1.2.8 · PEAL · CoOL"
+      : preset.slug === "pet-food-guaranteed-analysis-label"
+        ? "AAFCO Model Regs · FDA CVM"
+        : preset.slug === "dietary-supplement-facts-maker"
+          ? "FDA 21 CFR 101.36 · DSHEA"
+          : preset.slug === "canada-fop-nutrition-symbol-generator"
+            ? "Health Canada SOR/2022-168"
+            : compliance.statuteBadge;
+
+  const visuals = [
     {
-      q: `How does AI Smart Mode convert my written recipe into a ${coreKeyword}?`,
-      a: `Paste your raw kitchen notes (including household units like cups, tablespoons, large eggs, or milliliters) into the AI Smart Mode tab. LabelShelf converts every unit into exact gram weights, matches official USDA, German BLS 4.0, and Japan MEXT records, ranks ingredients descending by weight, bolds mandatory allergens, and audits FDA / EU LMIV claim thresholds before letting you fine-tune in Classic Manual Mode.`,
+      src: preset.ogImage,
+      title: `${coreKeyword} — Live Studio Layout`,
+      caption: `Pre-configured for ${standardName} with ${sheetName} imposition ready for instant browser export.`,
+      alt: `${preset.h1} live studio layout and compliance label preview on LabelShelf`,
     },
     {
-      q: `Which printable sticker sheets work out of the box with ${coreKeyword}?`,
-      a: `Every export supports single-label 300 DPI SVG/PNG plus exact multi-up PDF imposition for US Letter Avery 5160 (30-up), Avery 5163 (10-up), Avery 5164 (6-up), European A4 Avery L7160 (21-up), and Japanese A4 A-One 28912 (12-up).`,
+      src: "/og/about.png",
+      title: isFoodEngine ? "Verified Open Composition Reference Tables" : `${compliance.jurisdiction} Statutory Spec`,
+      caption: isFoodEngine
+        ? "Backed by US USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT nutrition datasets."
+        : compliance.databaseAttribution,
+      alt: `${preset.h1} statutory specification and compliance reference architecture`,
+    },
+    {
+      src: "/og/pricing.png",
+      title: "300 DPI Multi-Up Avery / A-One Sheet & Vector SVG",
+      caption: "Download free watermarked proofs anytime, or unlock clean 300 DPI sticker sheets with permanent one-time credits from $19.",
+      alt: `${preset.h1} 300 DPI Avery and A-One print sheet export options`,
     },
   ];
 
-  const allFaqs = [...preset.faqs, ...extraFaqs].slice(0, 6);
+  const baseSteps = isDedicated
+    ? [
+        {
+          num: "01",
+          title: `Enter ${preset.badgeText} Compliance Details`,
+          detail: `Fill in your product identifier, regulatory codes, and required ${standardName} fields in the dedicated live builder above — your draft auto-saves locally in your browser.`,
+        },
+        {
+          num: "02",
+          title: `Inspect Live Vector Proof & Text Fit`,
+          detail: `Verify every statutory header, pictogram, barcode/QR matrix, and legal notice in real time with automatic word-boundary wrapping and zero cloud uploads.`,
+        },
+        {
+          num: "03",
+          title: `Export ${sheetName} PDF or Vector SVG`,
+          detail: `Download a free watermarked draft PDF to verify printer alignment, then unlock clean unwatermarked 300 DPI print sheets and pure vector SVG with permanent one-time credits.`,
+        },
+      ]
+    : [
+        {
+          num: "01",
+          title: `Configure ${coreKeyword} Fields Directly`,
+          detail: `Start immediately in the Direct Label Editor above—pre-loaded with ${preset.defaultConfig.productName} and ${standardName} formatting—or paste a kitchen recipe into AI Recipe Parser for food labels.`,
+        },
+        {
+          num: "02",
+          title: `Verify Statutory Rules & Live Proof`,
+          detail: `Inspect live calculations, descending declarations, allergen or hazard flags, and compliance boundaries while your draft auto-saves locally in your browser.`,
+        },
+        {
+          num: "03",
+          title: `Export ${sheetName} PDF or Vector SVG`,
+          detail: `Test sheet alignment using a free watermarked draft PDF, then unlock clean unwatermarked 300 DPI print sheets and scalable vector SVG with permanent one-time credits.`,
+        },
+      ];
 
-  const isDedicated = DEDICATED_COMPLIANCE_SLUGS.has(preset.slug);
+  const capabilities: [string, string, string, string, string, string] = isDedicated
+    ? [
+        `Purpose-built ${standardName} vector artwork engine tailored specifically for ${coreKeyword}`,
+        `Automatic word-boundary text wrapping across legal notices, addresses, and regulatory statements`,
+        `Exact millimeter-calibrated 300 DPI ${sheetName} sheet imposition via client-side pdf-lib`,
+        `Infinitely scalable pure Vector SVG export for commercial roll printers, cartons, and polyester stock`,
+        `Automatic local browser draft saving so your compliance work stays intact through checkout`,
+        `100% browser-local rendering with zero server upload of product specs, batch codes, or supplier data`,
+      ]
+    : [
+        `Pre-configured ${standardName} template ready for immediate ${coreKeyword} edits`,
+        isFoodEngine
+          ? `Real-time macro, energy (kJ/kcal), and US Big-9 / EU-14 / Japan allergen detection from USDA, BLS 4.0 & MEXT`
+          : `Authentic statutory vector pictograms, descending declarations, and print-legible micro-typography`,
+        `Exact millimeter-calibrated 300 DPI ${sheetName} imposition via client-side pdf-lib`,
+        `Pure Vector SVG export ready for commercial die-cut roll printers and packaging agencies`,
+        `Automatic local browser draft persistence plus optional Cloud Library formula storage`,
+        `Zero recurring SaaS subscription — permanent one-time credit packs starting at $19`,
+      ];
+
+  const inScope: [string, string, string, string] = [
+    `Browser-local ${standardName} label rendering and live visual proofing`,
+    isDedicated
+      ? `Dedicated statutory field inputs, vector symbols/barcodes/QR matrices, and clean line wrapping`
+      : `Automatic descending ingredient/declaration ordering and statutory highlight formatting`,
+    `Exact 300 DPI multi-up ${sheetName} PDF sheets with optional cut guides`,
+    `Scalable pure vector SVG export and permanent one-time credit packs from $19`,
+  ];
+
+  const extraFaqs: Array<{ q: string; a: string }> = [
+    {
+      q: `Can I test ${coreKeyword} before buying credits?`,
+      a: `Yes. Live proofing is 100% free with zero signup, and you can download a free watermarked draft PDF to test printer alignment on ${sheetName} before unlocking clean 300 DPI sheets or vector SVG.`,
+    },
+    {
+      q: `Are my ${coreKeyword} inputs saved automatically if I check out?`,
+      a: `Yes. Every field change is auto-saved locally in your browser so you return straight back to this page with your completed label ready to export.`,
+    },
+  ];
+
+  const mergedFaqs = [...preset.faqs, ...extraFaqs].slice(0, 6);
+
+  const customPersonas = isNutritionDedicated
+    ? [
+        {
+          role:
+            preset.slug === "australia-fsanz-nutrition-panel-maker"
+              ? "Australian & NZ Artisan Food Brand"
+              : preset.slug === "pet-food-guaranteed-analysis-label"
+                ? "Small-Batch Dog Treat & Pet Bakery"
+                : preset.slug === "dietary-supplement-facts-maker"
+                  ? "DTC Supplement & Botanical Capsule Brand"
+                  : "Canadian Packaged Food Producer",
+          badge: standardName,
+          scenario: `Needs compliant ${coreKeyword} packaging artwork formatted cleanly to statutory panel rules without hiring a regulatory agency.`,
+          outcome: `Configures exact values in the dedicated ${preset.badgeText} builder above and exports 300 DPI ${sheetName} PDFs or vector SVG in minutes.`,
+          takeaway: "Ships compliant retail packaging faster with zero monthly SaaS fee.",
+        },
+        {
+          role: "Private-Label & Marketplace Grocery Seller",
+          badge: `${sheetName}`,
+          scenario: `Needs batch-ready ${coreKeyword} stickers printed cleanly on ${sheetName} or thermal rolls without browser alignment drift.`,
+          outcome: `Verifies layout with a free watermarked draft PDF, then exports 300 DPI multi-up sheets and pure vector SVG locally.`,
+          takeaway: "Cuts prep time across seasonal SKU launches with permanent one-time credits.",
+        },
+        {
+          role: "Co-Packer & Packaging Operations Coordinator",
+          badge: "Local Auto-Saved Proofing",
+          scenario: `Updates statutory declarations, lot codes, and allergen or disclaimer lines across multiple retail SKUs before print deadlines.`,
+          outcome: `Relies on browser-local vector rendering and automatic draft persistence to deliver audit-ready artwork with zero cloud uploads.`,
+          takeaway: "Keeps proprietary formulations and compliance proofs under full internal control.",
+        },
+      ]
+    : profile.personas;
+
+  const customWorkflowSpecs = isNutritionDedicated
+    ? [
+        {
+          role:
+            preset.slug === "pet-food-guaranteed-analysis-label"
+              ? "Small-Batch Pet Treat & Feed Makers"
+              : preset.slug === "dietary-supplement-facts-maker"
+                ? "Dietary Supplement & Powder Brands"
+                : preset.slug === "australia-fsanz-nutrition-panel-maker"
+                  ? "AU & NZ Packaged Food Producers"
+                  : "Canadian Retail & Specialty Food Brands",
+          context: standardName,
+          summary: `Formats mandatory ${standardName} panels directly in your browser and exports clean 300 DPI ${sheetName} PDFs and vector SVG.`,
+        },
+        {
+          role: "Private-Label & Amazon Grocery Sellers",
+          context: `${sheetName} + Vector SVG`,
+          summary: "Maintains razor-sharp statutory lines, allergen summaries, and cut margins without browser print distortion.",
+        },
+        {
+          role: "In-House Packaging & Compliance Teams",
+          context: "Local Auto-Saved Drafts",
+          summary: "Updates seasonal SKUs and batch runs in minutes with permanent one-time credit packs from $19.",
+        },
+      ]
+    : profile.workflowSpecs;
 
   return {
     layoutVariant,
     coreKeyword,
-    subPhrase: profile.subPhrase,
+    subPhrase: isDedicated ? `${standardName} Vector Artwork & Print Sheets` : profile.subPhrase,
     longtailPhrase: profile.longtailPhrase,
-    scenePhrase: profile.scenePhrase,
-    trustBadges: isDedicated
-      ? [
-          preset.badgeText,
-          "Live Scannable Vector Artwork",
-          "300 DPI Avery & Thermal PDF Sheets",
-          "One-Time Packs From $19",
-        ]
-      : [
-          standardName,
-          "87 Official USDA / BLS 4.0 / MEXT Records",
-          "Live Allergen & Claims Audit",
-          "300 DPI Avery & A-One PDF Sheets",
-        ],
-    whyHeading: `Why Small-Batch Makers Choose Our ${coreKeyword} Over Legacy Calculators`,
-    whyLead: `Outdated nutrition calculators lock you into cluttered desktop tables, skip mandatory allergen bolding, or charge $99/month subscriptions just to print one batch of stickers. LabelShelf pairs official open nutrition tables with 300 DPI print-sheet imposition.`,
-    whyParagraphs: [
-      `Built specifically for ${profile.scenePhrase.toLowerCase()}, our ${coreKeyword} engine removes spreadsheet math and formatting guesswork. Whether you paste a plain-language recipe into AI Smart Mode or weigh exact grams in Classic Manual Mode, LabelShelf calculates per-100g and per-serving profiles, sorts ingredients descending by weight, and highlights mandatory allergens automatically.`,
-      `When your layout is verified, export directly as vector SVG or multi-up 300 DPI PDF calibrated for Avery 5160, 5163, 5164, European Avery L7160 A4, and Japanese A-One 28912 A4 sticker paper — backed by permanent one-time credit packs.`,
+    scenePhrase: isDedicated ? (isNutritionDedicated ? "Specialty Food, Supplement & Pet Brand Producers" : CAT_PROFILES.compliance.scenePhrase) : profile.scenePhrase,
+    trustBadges: [
+      `${standardName}`,
+      `${sheetName}`,
+      `Free Live Proof & Watermarked Draft`,
+      `One-Time Credits From $19 (No Subscription)`,
     ],
-    specTitle: `${coreKeyword} Print & Regulatory Spec`,
+    whyHeading: `Why ${coreKeyword} Matters for ${isDedicated && !isNutritionDedicated ? "Cross-Border & Industrial Sellers" : "Small-Batch Brands"}`,
+    whyLead: `${preset.h1} pre-loads ${standardName} rules and ${sheetName} geometry so you move from raw compliance inputs to press-ready 300 DPI stickers in under three minutes.`,
+    whyParagraphs: [
+      preset.sections[0]?.body || preset.subtitle,
+      preset.sections[1]?.body ||
+        `Every label exports locally via client-side vector rendering and pdf-lib sheet imposition—keeping proprietary SKUs, formulas, and supplier specs private inside your browser.`,
+    ],
+    specTitle: `${coreKeyword} — Compliance & Print Specification`,
     specMetrics: [
       { label: "Regulatory Standard", value: standardName },
-      { label: "Nutrition Database", value: "USDA FDC · BLS 4.0 · MEXT" },
-      { label: "Allergen Rules", value: "US Big-9 · EU-14 · JP 8+20" },
-      { label: "Print Imposition", value: "300 DPI SVG + Avery / A-One PDF" },
+      { label: "Specification Basis", value: dataBasisShort },
+      { label: "Default Sheet", value: sheetName },
+      { label: "Output Formats", value: "300 DPI PDF + Vector SVG" },
     ],
-    visualsHeading: `${coreKeyword} Visual Examples & Print Sheet Blueprints`,
-    visualsIntro: `Inspect how this ${coreKeyword} renders mandatory label typography, descending allergen ranking, and exact 300 DPI multi-up sticker sheet margins.`,
-    visuals: [
-      {
-        src: `/img-ls/${preset.slug}/label.webp`,
-        title: `${coreKeyword} High-Contrast Specimen`,
-        caption: `Print-sharp black-bordered typography calibrated for ${standardName} legibility.`,
-        alt: `${coreKeyword} compliance nutrition and product label print specimen`,
-      },
-      {
-        src: `/img-ls/${preset.slug}/allergens.webp`,
-        title: `Descending Weight & Allergen Highlighting`,
-        caption: `Automatic gram-weight sorting with mandatory US Big-9, EU-14 LMIV, and Japan allergen emphasis.`,
-        alt: `${coreKeyword} descending ingredient weight ranking and allergen bolding engine`,
-      },
-      {
-        src: `/img-ls/${preset.slug}/sheet.webp`,
-        title: `300 DPI Avery & A-One Sticker Sheet Layout`,
-        caption: `Exact US Letter & A4 die-cut imposition for Avery 5160, 5163, 5164, L7160, and A-One 28912.`,
-        alt: `${coreKeyword} 300 DPI multi-up sticker sheet PDF imposition layout`,
-      },
-    ],
-    stepsHeading: `How to Create a Compliant ${coreKeyword} in 3 Steps`,
-    steps: [
-      {
-        num: "01",
-        title: `Paste Your Recipe in AI Smart Mode or Pick Ingredients`,
-        detail: `Paste any kitchen formula (cups, eggs, mL, grams) into AI Smart Mode for automatic unit conversion and claims auditing, or use Classic Manual Mode to search official USDA / BLS 4.0 / MEXT ingredients or Candle/INCI/Care controls.`,
-      },
-      {
-        num: "02",
-        title: `Verify Per-100g Math, Allergens & Legal Claims`,
-        detail: `Check the live calculated label box, review bolded mandatory allergens, and inspect FDA / EU LMIV threshold indicators (Low Sugar, Source of Protein, Source of Fiber, Low Sodium).`,
-      },
-      {
-        num: "03",
-        title: `Export 300 DPI Avery / A-One PDF Sheet or Vector SVG`,
-        detail: `Choose your exact sticker sheet template (Avery 5160, 5163, 5164, L7160 A4, or A-One 28912), download your unwatermarked 300 DPI print PDF or SVG, and save the formula to your Cloud Library.`,
-      },
-    ],
-    capabilitiesHeading: `What You Can Calculate & Print with ${profile.subPhrase}`,
-    capabilities: [
-      `Calculate per-100g, per-serving, kJ/kcal, and FDA 2020 % Daily Values from 87 curated USDA, BLS 4.0, and MEXT records.`,
-      `Convert messy kitchen recipes (eggs, cups, tbsp, mL) into exact gram weights via AI Smart Mode.`,
-      `Automatically sort ingredients in descending weight order and bold mandatory US Big-9, EU-14, and Japan allergens.`,
-      `Audit nutrition claims (Low Sugar, High Protein, Source of Fiber, Low Sodium) against statutory thresholds.`,
-      `Switch directly across Food, ASTM/CLP Candle Warnings, Cosmetics/Soap INCI, and ISO 3758 Garment Care labels.`,
-      `Export 300 DPI vector SVG and exact multi-up PDF sheets for Avery 5160/5163/5164/L7160 and Japan A-One 28912.`,
-    ],
-    scopeHeading: `In Scope vs. Honest Boundaries for ${profile.longtailPhrase}`,
-    inScopeTitle: `Included in This ${coreKeyword} Studio`,
-    inScope: [
-      `Pre-loaded ${standardName} layout with instant live SVG rendering on desktop and mobile.`,
-      `Dual AI Smart Mode (natural-language recipe parser + claims check) and Classic Manual Mode.`,
-      `Built-in USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT reference database.`,
-      `Permanent one-time credit packs for unwatermarked 300 DPI print sheets and recipe cloud backups.`,
-    ],
-    outScopeTitle: `Honest Scope & When You Need Something Else`,
-    outScope: profile.boundaries,
-    personasHeading: `Who Uses ${profile.scenePhrase} Every Week`,
-    personas: profile.personas,
-    reviewsHeading: `What Makers & Brands Say About Our ${coreKeyword}`,
-    reviews: profile.reviews,
-    pricingHeading: `One-Time Credit Packs for ${profile.longtailPhrase} — No Subscriptions`,
-    pricingSub: `Calculate nutrition, check allergens, and test layouts for free. Buy a one-time credit pack only when you print clean 300 DPI Avery / A-One PDF sheets or save recipes — credits never expire.`,
+    visualsHeading: `${coreKeyword} Visual Proofs & Print Sheet Preview`,
+    visualsIntro: `Inspect how ${coreKeyword} formats ${standardName} layouts for ${sheetName} sticker sheets and scalable vector packaging artwork.`,
+    visuals,
+    stepsHeading: `How to Create ${coreKeyword} in 3 Steps`,
+    steps: baseSteps,
+    capabilitiesHeading: `Key ${coreKeyword} Capabilities`,
+    capabilities,
+    scopeHeading: `${coreKeyword} Scope & Compliance Boundaries`,
+    inScopeTitle: "Included in This Label Studio",
+    inScope,
+    outScopeTitle: "Regulatory Boundaries & Maker Responsibilities",
+    outScope: isDedicated && !isNutritionDedicated ? CAT_PROFILES.compliance.boundaries : profile.boundaries,
+    personasHeading: `Who Uses ${coreKeyword} — Real Packaging Workflows`,
+    personas: customPersonas,
+    reviewsHeading: `Verified Packaging & Compliance Fit for ${coreKeyword}`,
+    workflowSpecs: customWorkflowSpecs,
+    pricingHeading: `Simple One-Time Print Credits for ${coreKeyword}`,
+    pricingSub: `Preview live and download watermarked draft PDFs free with zero signup. Unlock clean 300 DPI ${sheetName} PDFs and unwatermarked vector SVGs using permanent one-time credits from $19.`,
     faqHeading: `${coreKeyword} — Frequently Asked Questions`,
-    faqs: allFaqs,
-    noticeHeading: `Regulatory & Open-Database Attribution Notice`,
-    noticeBody: `LabelShelf incorporates official open nutrition values from USDA FoodData Central, German Bundeslebensmittelschlüssel (BLS 4.0, CC BY 4.0), and Japan MEXT Food Composition Tables. Makers remain legally responsible for verifying final packaging compliance, cooking-yield moisture loss, and local food/cosmetic/CLP regulations.`,
+    faqs: mergedFaqs,
+    noticeHeading: "Independent Packaging Utility Notice",
+    noticeBody: compliance.legalBoundary,
   };
 }

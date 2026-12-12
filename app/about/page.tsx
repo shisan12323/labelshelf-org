@@ -3,7 +3,7 @@ import Link from "next/link";
 import { NUTRITION_DATABASE } from "@/lib/nutrition-db";
 
 export const metadata: Metadata = {
-  title: "About LabelShelf & Official Open Nutrition Data Sources",
+  title: { absolute: "About LabelShelf & Open Nutrition Data Sources" },
   description:
     "Learn how LabelShelf calculates compliance food nutrition labels from USDA FoodData Central, German BLS 4.0 (CC BY 4.0), and Japan MEXT food composition tables.",
   alternates: { canonical: "https://labelshelf.org/about" },
@@ -16,8 +16,15 @@ export const metadata: Metadata = {
 };
 
 export default function AboutPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    name: "About LabelShelf & Open Nutrition Data Sources",
+    url: "https://labelshelf.org/about",
+  };
   return (
     <div className="ls-container" style={{ paddingBottom: 48 }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="ls-hero">
         <span className="ls-badge">Open-Source Nutrition References</span>
         <h1 className="ls-h1">About LabelShelf &amp; Our Data Methodology</h1>

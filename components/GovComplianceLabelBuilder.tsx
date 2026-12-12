@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, FileText, ShieldCheck } from "lucide-react";
 import { PaywallModal } from "@/components/PaywallModal";
-import { trackFunnelEvent } from "@/lib/tracking";
+import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import { renderCode128SvgGroup } from "@/lib/code128";
 import { DEDICATED_COMPLIANCE_SLUGS } from "@/lib/dedicated-compliance-slugs";
 import { renderDppQrGroupSvg } from "@/lib/dpp-qr";
@@ -18,6 +18,42 @@ function escXml(s: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
+
+function wrapSvgText(input: string, maxChars: number, maxLines: number): string[] {
+  const words = String(input || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+  const lines: string[] = [];
+  let current = "";
+  for (const w of words) {
+    const candidate = current ? `${current} ${w}` : w;
+    if (candidate.length <= maxChars) {
+      current = candidate;
+    } else if (!current) {
+      lines.push(w.slice(0, maxChars));
+      current = w.slice(maxChars);
+    } else {
+      lines.push(current);
+      if (lines.length >= maxLines - 1) {
+        current = w;
+        break;
+      }
+      current = w;
+    }
+  }
+  if (current) {
+    if (lines.length >= maxLines) {
+      lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, Math.max(0, maxChars - 1))}…`;
+    } else {
+      lines.push(current);
+    }
+  }
+  const usedWords = lines.join(" ").split(/\s+/).length;
+  if (usedWords < words.length && lines.length === maxLines) {
+    const remaining = [lines[maxLines - 1], ...words.slice(usedWords)].join(" ");
+    lines[maxLines - 1] = remaining.length > maxChars ? `${remaining.slice(0, maxChars - 1).trimEnd()}…` : remaining;
+  }
+  return lines.slice(0, maxLines);
 }
 
 function downloadBlob(data: BlobPart, filename: string, mime: string) {
@@ -247,10 +283,33 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
     downloadSvg(svg, filename);
   };
 
+  const handleFreeDraftPdf = (
+    svg: string,
+    w: number,
+    h: number,
+    templateId: SheetTemplateId,
+    filename: string,
+    title: string
+  ) => {
+    void downloadSvgAsPdf(
+      addWatermarkToSvg(svg),
+      w,
+      h,
+      templateId,
+      filename.replace(/\.(svg|pdf)$/i, "-draft.pdf"),
+      `${title} Draft`
+    );
+    trackFunnelEvent("preview_generated", { mode: "gov-compliance-draft", slug });
+  };
+
   const handleFreeDraftSvg = (svg: string, filename: string) => {
     downloadSvg(addWatermarkToSvg(svg), filename.replace(/\.svg$/i, "-draft.svg"));
     trackFunnelEvent("preview_generated", { mode: "gov-compliance-svg-draft", slug });
   };
+
+  const [auSheet, setAuSheet] = useState<SheetTemplateId>("avery-l7160");
+  const draftKey = `ls_gov_draft_${slug}`;
+  const draftHydrated = useRef(false);
 
   // GPSR state
   const [gProduct, setGProduct] = useState("Smart Desk Lamp Pro — Model SL-2026");
@@ -344,6 +403,113 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   const [caSugars, setCaSugars] = useState(true);
   const [caSodium, setCaSodium] = useState(false);
 
+  useEffect(() => {
+    const saved = loadDraftState<Record<string, unknown>>(draftKey);
+    if (saved) {
+      if (typeof saved.gProduct === "string") setGProduct(saved.gProduct);
+      if (typeof saved.gBatch === "string") setGBatch(saved.gBatch);
+      if (typeof saved.gMfg === "string") setGMfg(saved.gMfg);
+      if (typeof saved.gEurp === "string") setGEurp(saved.gEurp);
+      if (typeof saved.gLang === "string") setGLang(saved.gLang);
+      if (typeof saved.oChem === "string") setOChem(saved.oChem);
+      if (typeof saved.oCas === "string") setOCas(saved.oCas);
+      if (saved.oSignal === "DANGER" || saved.oSignal === "WARNING") setOSignal(saved.oSignal);
+      if (typeof saved.oFlammable === "boolean") setOFlammable(saved.oFlammable);
+      if (typeof saved.oIrritant === "boolean") setOIrritant(saved.oIrritant);
+      if (typeof saved.oCorrosive === "boolean") setOCorrosive(saved.oCorrosive);
+      if (typeof saved.oHazard === "string") setOHazard(saved.oHazard);
+      if (typeof saved.tBrand === "string") setTBrand(saved.tBrand);
+      if (typeof saved.tIdu === "string") setTIdu(saved.tIdu);
+      if (saved.tStream === "emballage" || saved.tStream === "textile" || saved.tStream === "papier") setTStream(saved.tStream);
+      if (typeof saved.cModel === "string") setCModel(saved.cModel);
+      if (typeof saved.cMfg === "string") setCMfg(saved.cMfg);
+      if (typeof saved.cShowCe === "boolean") setCShowCe(saved.cShowCe);
+      if (typeof saved.cShowUkca === "boolean") setCShowUkca(saved.cShowUkca);
+      if (typeof saved.cShowWeee === "boolean") setCShowWeee(saved.cShowWeee);
+      if (typeof saved.conaiBrand === "string") setConaiBrand(saved.conaiBrand);
+      if (Array.isArray(saved.conaiSelected)) setConaiSelected(saved.conaiSelected.filter((x): x is string => typeof x === "string"));
+      if (saved.dppCategory === "battery" || saved.dppCategory === "textile" || saved.dppCategory === "electronics" || saved.dppCategory === "packaging") setDppCategory(saved.dppCategory);
+      if (typeof saved.dppProduct === "string") setDppProduct(saved.dppProduct);
+      if (typeof saved.dppGtin === "string") setDppGtin(saved.dppGtin);
+      if (typeof saved.dppSerial === "string") setDppSerial(saved.dppSerial);
+      if (typeof saved.dppResolver === "string") setDppResolver(saved.dppResolver);
+      if (typeof saved.dppRecycled === "string") setDppRecycled(saved.dppRecycled);
+      if (typeof saved.fbaCode === "string") setFbaCode(saved.fbaCode);
+      if (typeof saved.fbaTitle === "string") setFbaTitle(saved.fbaTitle);
+      if (typeof saved.fbaCondition === "string") setFbaCondition(saved.fbaCondition);
+      if (typeof saved.fbaExpiry === "string") setFbaExpiry(saved.fbaExpiry);
+      if (typeof saved.auProduct === "string") setAuProduct(saved.auProduct);
+      if (typeof saved.auServings === "string") setAuServings(saved.auServings);
+      if (typeof saved.auServSize === "string") setAuServSize(saved.auServSize);
+      if (typeof saved.auEnergyKj === "string") setAuEnergyKj(saved.auEnergyKj);
+      if (typeof saved.auProtein === "string") setAuProtein(saved.auProtein);
+      if (typeof saved.auFat === "string") setAuFat(saved.auFat);
+      if (typeof saved.auSatFat === "string") setAuSatFat(saved.auSatFat);
+      if (typeof saved.auCarb === "string") setAuCarb(saved.auCarb);
+      if (typeof saved.auSugars === "string") setAuSugars(saved.auSugars);
+      if (typeof saved.auSodiumMg === "string") setAuSodiumMg(saved.auSodiumMg);
+      if (typeof saved.auOriginPct === "string") setAuOriginPct(saved.auOriginPct);
+      if (typeof saved.auIngredients === "string") setAuIngredients(saved.auIngredients);
+      if (typeof saved.petProduct === "string") setPetProduct(saved.petProduct);
+      if (saved.petSpecies === "Dog" || saved.petSpecies === "Cat") setPetSpecies(saved.petSpecies);
+      if (typeof saved.petProtein === "string") setPetProtein(saved.petProtein);
+      if (typeof saved.petFat === "string") setPetFat(saved.petFat);
+      if (typeof saved.petFiber === "string") setPetFiber(saved.petFiber);
+      if (typeof saved.petMoisture === "string") setPetMoisture(saved.petMoisture);
+      if (typeof saved.petKcalKg === "string") setPetKcalKg(saved.petKcalKg);
+      if (typeof saved.petKcalUnit === "string") setPetKcalUnit(saved.petKcalUnit);
+      if (typeof saved.petIngredients === "string") setPetIngredients(saved.petIngredients);
+      if (typeof saved.supProduct === "string") setSupProduct(saved.supProduct);
+      if (typeof saved.supServSize === "string") setSupServSize(saved.supServSize);
+      if (typeof saved.supServCount === "string") setSupServCount(saved.supServCount);
+      if (typeof saved.supRow1Name === "string") setSupRow1Name(saved.supRow1Name);
+      if (typeof saved.supRow1Amt === "string") setSupRow1Amt(saved.supRow1Amt);
+      if (typeof saved.supRow1Dv === "string") setSupRow1Dv(saved.supRow1Dv);
+      if (typeof saved.supRow2Name === "string") setSupRow2Name(saved.supRow2Name);
+      if (typeof saved.supRow2Amt === "string") setSupRow2Amt(saved.supRow2Amt);
+      if (typeof saved.supRow2Dv === "string") setSupRow2Dv(saved.supRow2Dv);
+      if (typeof saved.supRow3Name === "string") setSupRow3Name(saved.supRow3Name);
+      if (typeof saved.supRow3Amt === "string") setSupRow3Amt(saved.supRow3Amt);
+      if (typeof saved.supRow3Dv === "string") setSupRow3Dv(saved.supRow3Dv);
+      if (typeof saved.supOther === "string") setSupOther(saved.supOther);
+      if (typeof saved.caProduct === "string") setCaProduct(saved.caProduct);
+      if (typeof saved.caSatFat === "boolean") setCaSatFat(saved.caSatFat);
+      if (typeof saved.caSugars === "boolean") setCaSugars(saved.caSugars);
+      if (typeof saved.caSodium === "boolean") setCaSodium(saved.caSodium);
+    }
+    draftHydrated.current = true;
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftHydrated.current) return;
+    saveDraftState(draftKey, {
+      gProduct, gBatch, gMfg, gEurp, gLang,
+      oChem, oCas, oSignal, oFlammable, oIrritant, oCorrosive, oHazard,
+      tBrand, tIdu, tStream,
+      cModel, cMfg, cShowCe, cShowUkca, cShowWeee,
+      conaiBrand, conaiSelected,
+      dppCategory, dppProduct, dppGtin, dppSerial, dppResolver, dppRecycled,
+      fbaCode, fbaTitle, fbaCondition, fbaExpiry,
+      auProduct, auServings, auServSize, auEnergyKj, auProtein, auFat, auSatFat, auCarb, auSugars, auSodiumMg, auOriginPct, auIngredients,
+      petProduct, petSpecies, petProtein, petFat, petFiber, petMoisture, petKcalKg, petKcalUnit, petIngredients,
+      supProduct, supServSize, supServCount, supRow1Name, supRow1Amt, supRow1Dv, supRow2Name, supRow2Amt, supRow2Dv, supRow3Name, supRow3Amt, supRow3Dv, supOther,
+      caProduct, caSatFat, caSugars, caSodium,
+    });
+  }, [
+    draftKey,
+    gProduct, gBatch, gMfg, gEurp, gLang,
+    oChem, oCas, oSignal, oFlammable, oIrritant, oCorrosive, oHazard,
+    tBrand, tIdu, tStream,
+    cModel, cMfg, cShowCe, cShowUkca, cShowWeee,
+    conaiBrand, conaiSelected,
+    dppCategory, dppProduct, dppGtin, dppSerial, dppResolver, dppRecycled,
+    fbaCode, fbaTitle, fbaCondition, fbaExpiry,
+    auProduct, auServings, auServSize, auEnergyKj, auProtein, auFat, auSatFat, auCarb, auSugars, auSodiumMg, auOriginPct, auIngredients,
+    petProduct, petSpecies, petProtein, petFat, petFiber, petMoisture, petKcalKg, petKcalUnit, petIngredients,
+    supProduct, supServSize, supServCount, supRow1Name, supRow1Amt, supRow1Dv, supRow2Name, supRow2Amt, supRow2Dv, supRow3Name, supRow3Amt, supRow3Dv, supOther,
+    caProduct, caSatFat, caSugars, caSodium,
+  ]);
+
   let content: ReactNode = null;
 
   if (slug === "amazon-fba-fnsku-product-label-sheet") {
@@ -367,7 +533,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live Scannable Amazon FBA FNSKU Barcode Label &amp; 30-Up Sheet Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 4 }}>
               <span>Amazon FNSKU Barcode (e.g. X00... / B0...)</span>
@@ -400,9 +566,9 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, `amazon-fba-fnsku-${cleanCode}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 640, 245, "avery-5160", `amazon-fba-fnsku-${cleanCode}.pdf`, `FNSKU ${cleanCode}`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
@@ -421,9 +587,10 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
     const f0 = (v: string) => Math.round(Number(v || 0) * ratio);
     const pct = Math.max(0, Math.min(100, Math.round(Number(auOriginPct) || 0)));
     const barW = Math.round((pct / 100) * 160);
+    const auIngLines = wrapSvgText(auIngredients, 62, 3);
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 560" width="460" height="560">
-  <rect width="460" height="560" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 580" width="460" height="580">
+  <rect width="460" height="580" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
   <rect x="12" y="12" width="436" height="36" fill="#0f172a"/>
   <text x="230" y="36" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="900">NUTRITION INFORMATION (FSANZ 1.2.8)</text>
   <text x="20" y="68" fill="#0f172a" font-family="Arial, sans-serif" font-size="13.5" font-weight="700">${escXml(auProduct.slice(0, 44))}</text>
@@ -450,17 +617,16 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <line x1="12" y1="${y + 9}" x2="448" y2="${y + 9}" stroke="#cbd5e1" stroke-width="1"/>`;
     })
     .join("")}
-  <text x="20" y="380" fill="#0f172a" font-family="Arial, sans-serif" font-size="12" font-weight="800">INGREDIENTS &amp; PEAL ALLERGEN SUMMARY:</text>
-  <text x="20" y="400" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(auIngredients.slice(0, 66))}</text>
-  <text x="20" y="416" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(auIngredients.slice(66, 132))}</text>
-  <rect x="16" y="438" width="428" height="96" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
-  <rect x="28" y="454" width="66" height="64" rx="6" fill="#15803d"/>
-  <polygon points="61,464 84,508 38,508" fill="#facc15"/>
-  <text x="61" y="502" text-anchor="middle" fill="#14532d" font-family="Arial, sans-serif" font-size="12" font-weight="900">AU</text>
-  <text x="108" y="472" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="800">Made in Australia from at least ${pct}% Australian ingredients</text>
-  <rect x="108" y="484" width="160" height="14" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
-  <rect x="108" y="484" width="${barW}" height="14" fill="#ca8a04"/>
-  <text x="108" y="518" fill="#475569" font-family="Arial, sans-serif" font-size="11">FSANZ Food Standards Code Std. 1.2.8 &amp; Country of Origin Labelling</text>
+  <text x="20" y="378" fill="#0f172a" font-family="Arial, sans-serif" font-size="12" font-weight="800">INGREDIENTS &amp; PEAL ALLERGEN SUMMARY:</text>
+  ${auIngLines.map((line, i) => `<text x="20" y="${397 + i * 16}" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(line)}</text>`).join("\n  ")}
+  <rect x="16" y="454" width="428" height="106" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+  <rect x="28" y="472" width="66" height="66" rx="6" fill="#15803d"/>
+  <polygon points="61,482 84,526 38,526" fill="#facc15"/>
+  <text x="61" y="520" text-anchor="middle" fill="#14532d" font-family="Arial, sans-serif" font-size="12" font-weight="900">AU</text>
+  <text x="108" y="490" fill="#0f172a" font-family="Arial, sans-serif" font-size="11.5" font-weight="800">Made in Australia from at least ${pct}% Australian ingredients</text>
+  <rect x="108" y="502" width="160" height="14" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="108" y="502" width="${barW}" height="14" fill="#ca8a04"/>
+  <text x="108" y="536" fill="#475569" font-family="Arial, sans-serif" font-size="10.5">FSANZ Food Standards Code Std. 1.2.8 &amp; Country of Origin</text>
 </svg>`;
 
     content = (
@@ -472,18 +638,18 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live Australia FSANZ Nutrition Information Panel (kJ · PEAL Allergens · CoOL Bar)</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
-          <div style={{ display: "grid", gap: 9 }}>
+        <div className="ls-gov-split">
+          <div style={{ display: "grid", gap: 9, minWidth: 0 }}>
             <label style={{ fontSize: 12, color: "#fef08a", display: "grid", gap: 3 }}>
               <span>Product Name</span>
               <input value={auProduct} onChange={(e) => setAuProduct(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #15803d", background: "#022c22", color: "#fff", fontSize: 14 }} />
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            <div className="ls-gov-grid-3">
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Servings/Pack</span><input value={auServings} onChange={(e) => setAuServings(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Serving Size</span><input value={auServSize} onChange={(e) => setAuServSize(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>AU Origin %</span><input value={auOriginPct} onChange={(e) => setAuOriginPct(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+            <div className="ls-gov-grid-auto">
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Energy (kJ/100g)</span><input value={auEnergyKj} onChange={(e) => setAuEnergyKj(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Protein (g)</span><input value={auProtein} onChange={(e) => setAuProtein(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fat (g)</span><input value={auFat} onChange={(e) => setAuFat(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
@@ -491,28 +657,36 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Carbs (g)</span><input value={auCarb} onChange={(e) => setAuCarb(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Sugars (g)</span><input value={auSugars} onChange={(e) => setAuSugars(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
               <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Sodium (mg)</span><input value={auSodiumMg} onChange={(e) => setAuSodiumMg(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff" }} /></label>
+              <label style={{ fontSize: 11, color: "#cbd5e1", display: "grid", gap: 3 }}>
+                <span>Print Sheet</span>
+                <select value={auSheet} onChange={(e) => setAuSheet(e.target.value as SheetTemplateId)} style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff", fontSize: 12 }}>
+                  <option value="avery-l7160">A4 Avery L7160 (21-Up)</option>
+                  <option value="avery-5163">Avery 5163 (10-Up)</option>
+                  <option value="single">Single Die-Cut</option>
+                </select>
+              </label>
             </div>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}>
               <span>Ingredients &amp; PEAL Allergen Statement</span>
               <input value={auIngredients} onChange={(e) => setAuIngredients(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#022c22", color: "#fff", fontSize: 13 }} />
             </label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 460, 560, "single", "australia-fsanz-nip-label.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#facc15", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 460, 580, auSheet, "australia-fsanz-nip-label.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#facc15", color: "#0f172a", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 300 DPI FSANZ PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "australia-fsanz-nip.svg", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, "australia-fsanz-nip.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 460, 580, auSheet, "australia-fsanz-nip.pdf", "FSANZ NIP Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
-          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
-            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="560"', 'style="width:100%;height:auto;display:block;"') }} />
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, width: "100%", margin: "0 auto" }}>
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="580"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
       </section>
@@ -520,6 +694,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   }
 
   if (slug === "pet-food-guaranteed-analysis-label") {
+    const petIngLines = wrapSvgText(petIngredients, 56, 3);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 540" width="460" height="540">
   <rect width="460" height="540" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
   <rect x="12" y="12" width="436" height="44" fill="#1e293b"/>
@@ -544,9 +719,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   <text x="26" y="288" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="800">CALORIE CONTENT (ME CALCULATED):</text>
   <text x="26" y="310" fill="#0f172a" font-family="Arial, sans-serif" font-size="13.5" font-weight="700">${escXml(petKcalKg)} kcal/kg  ·  ${escXml(petKcalUnit)} kcal per biscuit/treat</text>
   <text x="20" y="352" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="800">INGREDIENTS (IN DESCENDING ORDER BY WEIGHT):</text>
-  <text x="20" y="372" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(0, 62))}</text>
-  <text x="20" y="390" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(62, 124))}</text>
-  <text x="20" y="408" fill="#334155" font-family="Arial, sans-serif" font-size="12">${escXml(petIngredients.slice(124, 186))}</text>
+  ${petIngLines.map((line, i) => `<text x="20" y="${372 + i * 17}" fill="#334155" font-family="Arial, sans-serif" font-size="11.5">${escXml(line)}</text>`).join("\n  ")}
   <rect x="16" y="428" width="428" height="94" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
   <text x="26" y="450" fill="#92400e" font-family="Arial, sans-serif" font-size="12" font-weight="800">AAFCO NUTRITIONAL ADEQUACY &amp; FEEDING STATEMENT:</text>
   <text x="26" y="470" fill="#1f2937" font-family="Arial, sans-serif" font-size="11.5">Intended for intermittent or supplemental feeding only for ${petSpecies.toLowerCase()}s.</text>
@@ -563,19 +736,19 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live AAFCO Pet Food Guaranteed Analysis Label Generator (Not Human Nutrition Facts)</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
-          <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8 }}>
+        <div className="ls-gov-split">
+          <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
+            <div className="ls-gov-grid-2">
               <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 3 }}><span>Pet Product Name</span><input value={petProduct} onChange={(e) => setPetProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #d97706", background: "#1c1917", color: "#fff" }} /></label>
               <label style={{ fontSize: 12, color: "#fde68a", display: "grid", gap: 3 }}><span>Species</span><select value={petSpecies} onChange={(e) => setPetSpecies(e.target.value as "Dog" | "Cat")} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #d97706", background: "#1c1917", color: "#fff" }}><option value="Dog">Dog</option><option value="Cat">Cat</option></select></label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+            <div className="ls-gov-grid-auto">
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Protein Min %</span><input value={petProtein} onChange={(e) => setPetProtein(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fat Min %</span><input value={petFat} onChange={(e) => setPetFat(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Fiber Max %</span><input value={petFiber} onChange={(e) => setPetFiber(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Moisture Max %</span><input value={petMoisture} onChange={(e) => setPetMoisture(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="ls-gov-grid-2">
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>ME Calorie (kcal/kg)</span><input value={petKcalKg} onChange={(e) => setPetKcalKg(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Calories per Treat (kcal)</span><input value={petKcalUnit} onChange={(e) => setPetKcalUnit(e.target.value)} style={{ padding: "7px 8px", borderRadius: 8, border: "1px solid #44403c", background: "#1c1917", color: "#fff" }} /></label>
             </div>
@@ -585,17 +758,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 300 DPI Sheet PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "aafco-pet-food-guaranteed-analysis.svg", "AAFCO Guaranteed Analysis")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, "aafco-pet-food-guaranteed-analysis.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 460, 540, "avery-5163", "aafco-pet-food-guaranteed-analysis.pdf", "AAFCO Guaranteed Analysis")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
-          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, width: "100%", margin: "0 auto" }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="540"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -648,23 +821,29 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live FDA Supplement Facts Label Generator (21 CFR 101.36 Compliant)</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
-          <div style={{ display: "grid", gap: 9 }}>
+        <div className="ls-gov-split">
+          <div style={{ display: "grid", gap: 9, minWidth: 0 }}>
             <label style={{ fontSize: 12, color: "#bfdbfe", display: "grid", gap: 3 }}><span>Supplement Product Name</span><input value={supProduct} onChange={(e) => setSupProduct(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff" }} /></label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="ls-gov-grid-2">
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Serving Size</span><input value={supServSize} onChange={(e) => setSupServSize(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff" }} /></label>
               <label style={{ fontSize: 11.5, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Servings / Container</span><input value={supServCount} onChange={(e) => setSupServCount(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff" }} /></label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 70px", gap: 6 }}>
-              <input value={supRow1Name} onChange={(e) => setSupRow1Name(e.target.value)} aria-label="Ingredient 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow1Amt} onChange={(e) => setSupRow1Amt(e.target.value)} aria-label="Amount 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow1Dv} onChange={(e) => setSupRow1Dv(e.target.value)} aria-label="DV 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow2Name} onChange={(e) => setSupRow2Name(e.target.value)} aria-label="Ingredient 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow2Amt} onChange={(e) => setSupRow2Amt(e.target.value)} aria-label="Amount 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow2Dv} onChange={(e) => setSupRow2Dv(e.target.value)} aria-label="DV 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow3Name} onChange={(e) => setSupRow3Name(e.target.value)} aria-label="Ingredient 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow3Amt} onChange={(e) => setSupRow3Amt(e.target.value)} aria-label="Amount 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
-              <input value={supRow3Dv} onChange={(e) => setSupRow3Dv(e.target.value)} aria-label="DV 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+            <div className="ls-gov-sup-rows">
+              <div className="ls-gov-sup-row">
+                <input value={supRow1Name} onChange={(e) => setSupRow1Name(e.target.value)} aria-label="Ingredient 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow1Amt} onChange={(e) => setSupRow1Amt(e.target.value)} aria-label="Amount 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow1Dv} onChange={(e) => setSupRow1Dv(e.target.value)} aria-label="DV 1" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              </div>
+              <div className="ls-gov-sup-row">
+                <input value={supRow2Name} onChange={(e) => setSupRow2Name(e.target.value)} aria-label="Ingredient 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow2Amt} onChange={(e) => setSupRow2Amt(e.target.value)} aria-label="Amount 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow2Dv} onChange={(e) => setSupRow2Dv(e.target.value)} aria-label="DV 2" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              </div>
+              <div className="ls-gov-sup-row">
+                <input value={supRow3Name} onChange={(e) => setSupRow3Name(e.target.value)} aria-label="Ingredient 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow3Amt} onChange={(e) => setSupRow3Amt(e.target.value)} aria-label="Amount 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+                <input value={supRow3Dv} onChange={(e) => setSupRow3Dv(e.target.value)} aria-label="DV 3" style={{ padding: "6px 8px", borderRadius: 7, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 12.5 }} />
+              </div>
             </div>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 3 }}><span>Other Ingredients</span><input value={supOther} onChange={(e) => setSupOther(e.target.value)} style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 13 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -672,17 +851,17 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 300 DPI Sheet PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "fda-supplement-facts.svg", "Supplement Facts")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, "fda-supplement-facts.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 460, 540, "avery-5163", "fda-supplement-facts-21cfr10136.pdf", "Supplement Facts")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
-          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, margin: "0 auto" }}>
+          <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, maxWidth: 420, width: "100%", margin: "0 auto" }}>
             <div dangerouslySetInnerHTML={{ __html: svg.replace('width="460" height="540"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
@@ -729,7 +908,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live Canada Front-of-Package (FOP) &quot;High in / Élevé en&quot; Nutrition Symbol Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}>
               <span>Product Name</span>
@@ -765,24 +944,25 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
 
   if (slug === "eu-gpsr-product-safety-label-maker") {
     const warnObj = GPSR_WARNINGS[gLang] || GPSR_WARNINGS.en;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
-  <rect width="640" height="360" rx="14" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+    const eurpLines = wrapSvgText(gEurp, 74, 2);
+    const warnLines = wrapSvgText(warnObj.text, 64, 2);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 378" width="640" height="378">
+  <rect width="640" height="378" rx="14" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
   <rect x="0" y="0" width="640" height="54" rx="12" fill="#0f172a"/>
-  <text x="24" y="34" fill="#ffffff" font-family="Arial, sans-serif" font-size="18" font-weight="700">EU GPSR (Reg. 2023/988) · PRODUCT SAFETY &amp; TRACEABILITY LABEL</text>
-  <text x="24" y="88" fill="#0f172a" font-family="Arial, sans-serif" font-size="21" font-weight="800">${escXml(gProduct.slice(0, 52))}</text>
-  <text x="24" y="114" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(gBatch.slice(0, 62))}</text>
+  <text x="24" y="33" fill="#ffffff" font-family="Arial, sans-serif" font-size="14.5" font-weight="700">EU GPSR (Reg. 2023/988) · PRODUCT SAFETY &amp; TRACEABILITY LABEL</text>
+  <text x="24" y="88" fill="#0f172a" font-family="Arial, sans-serif" font-size="20" font-weight="800">${escXml(gProduct.slice(0, 52))}</text>
+  <text x="24" y="114" fill="#475569" font-family="Courier New, monospace" font-size="13.5" font-weight="700">${escXml(gBatch.slice(0, 62))}</text>
   <line x1="24" y1="130" x2="616" y2="130" stroke="#cbd5e1" stroke-width="2"/>
-  <text x="24" y="156" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">MANUFACTURER:</text>
-  <text x="150" y="156" fill="#334155" font-family="Arial, sans-serif" font-size="13">${escXml(gMfg.slice(0, 62))}</text>
-  <rect x="24" y="172" width="592" height="52" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="24" y="156" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="700">MANUFACTURER:</text>
+  <text x="144" y="156" fill="#334155" font-family="Arial, sans-serif" font-size="12.5">${escXml(gMfg.slice(0, 68))}</text>
+  <rect x="24" y="172" width="592" height="68" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
   <text x="38" y="193" fill="#1e3a8a" font-family="Arial, sans-serif" font-size="12" font-weight="800">EU RESPONSIBLE PERSON (EURP · ART. 16 GPSR):</text>
-  <text x="38" y="213" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="600">${escXml(gEurp.slice(0, 74))}</text>
-  <rect x="24" y="240" width="592" height="94" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="2"/>
-  <polygon points="56,264 78,304 34,304" fill="#dc2626"/>
-  <text x="56" y="298" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="900">!</text>
-  <text x="96" y="272" fill="#991b1b" font-family="Arial, sans-serif" font-size="13" font-weight="800">SAFETY WARNING (${escXml(gLang.toUpperCase())})</text>
-  <text x="96" y="295" fill="#1f2937" font-family="Arial, sans-serif" font-size="13">${escXml(warnObj.text.slice(0, 66))}</text>
-  <text x="96" y="315" fill="#1f2937" font-family="Arial, sans-serif" font-size="13">${escXml(warnObj.text.slice(66, 132))}</text>
+  ${eurpLines.map((line, i) => `<text x="38" y="${212 + i * 17}" fill="#0f172a" font-family="Arial, sans-serif" font-size="12" font-weight="600">${escXml(line)}</text>`).join("\n  ")}
+  <rect x="24" y="256" width="592" height="98" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="2"/>
+  <polygon points="56,280 78,320 34,320" fill="#dc2626"/>
+  <text x="56" y="314" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="900">!</text>
+  <text x="96" y="286" fill="#991b1b" font-family="Arial, sans-serif" font-size="13" font-weight="800">SAFETY WARNING (${escXml(gLang.toUpperCase())})</text>
+  ${warnLines.map((line, i) => `<text x="96" y="${309 + i * 19}" fill="#1f2937" font-family="Arial, sans-serif" font-size="12.5">${escXml(line)}</text>`).join("\n  ")}
 </svg>`;
 
     content = (
@@ -794,7 +974,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live EU GPSR Product Safety &amp; EU Responsible Person (EURP) Label Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Product Name &amp; Model #</span><input value={gProduct} onChange={(e) => setGProduct(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Batch / Serial Number</span><input value={gBatch} onChange={(e) => setGBatch(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
@@ -808,22 +988,22 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               ))}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 360, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 378, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#2563eb", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `eu-gpsr-label-${gLang}.svg`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, `eu-gpsr-label-${gLang}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 640, 378, "avery-l7160", `eu-gpsr-label-${gLang}.pdf`, "EU GPSR Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
           <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14, overflow: "hidden" }}>
-            <div style={{ width: "100%" }} dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="360"', 'style="width:100%;height:auto;display:block;"') }} />
+            <div style={{ width: "100%" }} dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="378"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
       </section>
@@ -840,19 +1020,20 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
       return renderGhsDiamondSvg(t, cx, 112);
     });
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340" width="640" height="340">
-  <rect width="640" height="340" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
+    const casLines = wrapSvgText(oCas, 46, 2);
+    const hazLines = wrapSvgText(oHazard, 72, 3);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 356" width="640" height="356">
+  <rect width="640" height="356" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
   <rect x="0" y="0" width="640" height="58" fill="${oSignal === "DANGER" ? "#dc2626" : "#d97706"}"/>
-  <text x="24" y="39" fill="#ffffff" font-family="Arial, sans-serif" font-size="26" font-weight="900">${oSignal}  ·  OSHA HCS 2024 (29 CFR 1910.1200)</text>
-  <text x="24" y="96" fill="#0f172a" font-family="Arial, sans-serif" font-size="22" font-weight="900">${escXml(oChem.slice(0, 28))}</text>
-  <text x="24" y="122" fill="#475569" font-family="Courier New, monospace" font-size="13.5" font-weight="700">${escXml(oCas.slice(0, 40))}</text>
+  <text x="24" y="38" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="900">${oSignal}  ·  OSHA HCS 2024 (29 CFR 1910.1200)</text>
+  <text x="24" y="94" fill="#0f172a" font-family="Arial, sans-serif" font-size="20" font-weight="900">${escXml(oChem.slice(0, 32))}</text>
+  ${casLines.map((line, i) => `<text x="24" y="${119 + i * 17}" fill="#475569" font-family="Courier New, monospace" font-size="12.5" font-weight="700">${escXml(line)}</text>`).join("\n  ")}
   ${diamonds.join("")}
-  <line x1="24" y1="162" x2="616" y2="162" stroke="#cbd5e1" stroke-width="2"/>
-  <text x="24" y="190" fill="#991b1b" font-family="Arial, sans-serif" font-size="14" font-weight="800">HAZARD &amp; PRECAUTIONARY STATEMENTS:</text>
-  <text x="24" y="216" fill="#0f172a" font-family="Arial, sans-serif" font-size="14">${escXml(oHazard.slice(0, 68))}</text>
-  <text x="24" y="238" fill="#0f172a" font-family="Arial, sans-serif" font-size="14">${escXml(oHazard.slice(68, 136))}</text>
-  <rect x="24" y="266" width="592" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
-  <text x="38" y="295" fill="#0f172a" font-family="Arial, sans-serif" font-size="13" font-weight="700">SECONDARY CONTAINER — CONSULT MASTER SDS FOR FIRST AID &amp; PPE REQUIREMENTS</text>
+  <line x1="24" y1="164" x2="616" y2="164" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="190" fill="#991b1b" font-family="Arial, sans-serif" font-size="13.5" font-weight="800">HAZARD &amp; PRECAUTIONARY STATEMENTS:</text>
+  ${hazLines.map((line, i) => `<text x="24" y="${214 + i * 19}" fill="#0f172a" font-family="Arial, sans-serif" font-size="13">${escXml(line)}</text>`).join("\n  ")}
+  <rect x="24" y="282" width="592" height="48" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="38" y="311" fill="#0f172a" font-family="Arial, sans-serif" font-size="12.5" font-weight="700">SECONDARY CONTAINER — CONSULT MASTER SDS FOR FIRST AID &amp; PPE REQUIREMENTS</text>
 </svg>`;
 
     content = (
@@ -864,7 +1045,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live OSHA Secondary Container Spray-Bottle &amp; Drum GHS Label Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>Chemical / Product Identifier</span><input value={oChem} onChange={(e) => setOChem(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
             <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>CAS # / Workplace Department</span><input value={oCas} onChange={(e) => setOCas(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
@@ -877,22 +1058,22 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
             </div>
             <label style={{ fontSize: 12, color: "#fecaca", display: "grid", gap: 4 }}><span>SDS Section 2 Hazard &amp; Precautionary Statements</span><input value={oHazard} onChange={(e) => setOHazard(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #991b1b", background: "#18181b", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 340, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 356, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 10-Up Avery 5163 PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, "osha-ghs-secondary-container.svg", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, "osha-ghs-secondary-container.svg")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 640, 356, "avery-5163", "osha-ghs-secondary-container.pdf", "OSHA GHS Label")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
           <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
-            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="340"', 'style="width:100%;height:auto;display:block;"') }} />
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="356"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
       </section>
@@ -906,17 +1087,18 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         : tStream === "textile"
         ? "TEXTILE / CHAUSSURES → POINT D'APPORT REFASHION.FR"
         : "NOTICE PAPIER → BAC DE TRI PAPIER (FR)";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280">
-  <rect width="640" height="280" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 296" width="640" height="296">
+  <rect width="640" height="296" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
   ${renderTrimanVectorSvg(18, 18)}
-  <text x="132" y="48" fill="#0f172a" font-family="Arial, sans-serif" font-size="22" font-weight="900">PENSEZ AU TRI !  ·  INFO-TRI FRANCE</text>
-  <text x="132" y="76" fill="#0369a1" font-family="Arial, sans-serif" font-size="14.5" font-weight="700">${escXml(streamCopy)}</text>
-  <text x="132" y="102" fill="#475569" font-family="Courier New, monospace" font-size="14" font-weight="700">${escXml(tIdu)}</text>
-  <line x1="18" y1="132" x2="622" y2="132" stroke="#cbd5e1" stroke-width="2"/>
-  <text x="24" y="166" fill="#0f172a" font-family="Arial, sans-serif" font-size="16" font-weight="700">${escXml(tBrand)}</text>
-  <text x="24" y="196" fill="#334155" font-family="Arial, sans-serif" font-size="13.5">Loi AGEC (Art. L541-9-3 Code de l&apos;environnement) — Consigne pouvant varier localement : www.consignesdetri.fr</text>
-  <rect x="24" y="216" width="592" height="42" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
-  <text x="40" y="242" fill="#0f766e" font-family="Arial, sans-serif" font-size="13" font-weight="800">✓ TRIMAN VECTOR PICTOGRAM + INFO-TRI · CITEO / REFASHION READY</text>
+  <text x="132" y="48" fill="#0f172a" font-family="Arial, sans-serif" font-size="21" font-weight="900">PENSEZ AU TRI !  ·  INFO-TRI FRANCE</text>
+  <text x="132" y="76" fill="#0369a1" font-family="Arial, sans-serif" font-size="14" font-weight="700">${escXml(streamCopy)}</text>
+  <text x="132" y="102" fill="#475569" font-family="Courier New, monospace" font-size="13.5" font-weight="700">${escXml(tIdu)}</text>
+  <line x1="18" y1="130" x2="622" y2="130" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="24" y="160" fill="#0f172a" font-family="Arial, sans-serif" font-size="15.5" font-weight="700">${escXml(tBrand.slice(0, 60))}</text>
+  <text x="24" y="186" fill="#334155" font-family="Arial, sans-serif" font-size="12.5">Loi AGEC (Art. L541-9-3 Code de l&apos;environnement)</text>
+  <text x="24" y="205" fill="#334155" font-family="Arial, sans-serif" font-size="12.5">Consigne pouvant varier localement : www.consignesdetri.fr</text>
+  <rect x="24" y="228" width="592" height="44" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="40" y="255" fill="#0f766e" font-family="Arial, sans-serif" font-size="12.5" font-weight="800">✓ TRIMAN VECTOR PICTOGRAM + INFO-TRI · CITEO / REFASHION READY</text>
 </svg>`;
     content = (
       <section style={{ background: "linear-gradient(135deg, #06282e 0%, #0f766e 55%, #0f172a 100%)", color: "#fff", borderRadius: 18, padding: "24px 26px", marginBottom: 24, border: "1px solid rgba(45,212,191,0.4)" }}>
@@ -927,7 +1109,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live France EPR Triman &amp; Info-Tri Sorting Block Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}><span>Brand &amp; Packaging Description</span><input value={tBrand} onChange={(e) => setTBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} /></label>
             <label style={{ fontSize: 12, color: "#ccfbf1", display: "grid", gap: 4 }}><span>French EPR Unique Identifier (IDU)</span><input value={tIdu} onChange={(e) => setTIdu(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #0d9488", background: "#042f2e", color: "#fff", fontSize: 14 }} /></label>
@@ -939,22 +1121,22 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
               ))}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 280, "avery-l7160", `france-epr-triman-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedPdf(svg, 640, 296, "avery-l7160", `france-epr-triman-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 15px", borderRadius: 10, background: "#14b8a6", color: "#042f2e", border: "none", fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}>
                 <FileText size={15} aria-hidden="true" />
                 <span>Clean 21-Up A4 PDF (1 Credit)</span>
               </button>
-              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button type="button" disabled={busy} onClick={() => void handleGatedSvg(svg, `france-epr-infotri-${tStream}.svg`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 14px", borderRadius: 10, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 <Download size={15} aria-hidden="true" />
                 <span>Clean Vector SVG (1 Credit)</span>
               </button>
-              <button type="button" onClick={() => handleFreeDraftSvg(svg, `france-epr-infotri-${tStream}.svg`)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              <button type="button" onClick={() => handleFreeDraftPdf(svg, 640, 296, "avery-l7160", `france-epr-infotri-${tStream}.pdf`, "France Triman Info-Tri")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Free Watermarked Draft</span>
+                <span>Free Watermarked Draft PDF</span>
               </button>
             </div>
           </div>
           <div className="ls-canvas-stage" style={{ background: "#f8fafc", padding: 14, borderRadius: 14 }}>
-            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="280"', 'style="width:100%;height:auto;display:block;"') }} />
+            <div dangerouslySetInnerHTML={{ __html: svg.replace('width="640" height="296"', 'style="width:100%;height:auto;display:block;"') }} />
           </div>
         </div>
       </section>
@@ -993,7 +1175,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live EU CE / UKCA Product Conformity Nameplate Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Model &amp; Electrical / Technical Rating</span><input value={cModel} onChange={(e) => setCModel(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
             <label style={{ fontSize: 12, color: "#cbd5e1", display: "grid", gap: 4 }}><span>Manufacturer &amp; Origin Line</span><input value={cMfg} onChange={(e) => setCMfg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #64748b", background: "#0f172a", color: "#fff", fontSize: 14 }} /></label>
@@ -1084,7 +1266,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live Italy CONAI Environmental Packaging Label Generator (PAP 21 / LDPE 4 / GL 70)</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ fontSize: 12, color: "#a7f3d0", display: "grid", gap: 4 }}><span>Header Banner Text (Italian)</span><input value={conaiBrand} onChange={(e) => setConaiBrand(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #10b981", background: "#022c22", color: "#fff", fontSize: 14 }} /></label>
             <div style={{ fontSize: 12, color: "#a7f3d0", fontWeight: 700 }}><span>Select up to 4 Packaging Components (Decision 97/129/EC):</span></div>
@@ -1158,7 +1340,7 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 12px", fontSize: "1.35rem", fontWeight: 800 }}>
           <span>Live EU Digital Product Passport (DPP) Scannable QR Label Generator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "start" }}>
+        <div className="ls-gov-split">
           <div style={{ display: "grid", gap: 9 }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {(["battery", "textile", "electronics", "packaging"] as const).map((cat) => (
@@ -1199,8 +1381,14 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
 
   if (!content) return null;
 
+  const isNutritionDedicated =
+    slug === "australia-fsanz-nutrition-panel-maker" ||
+    slug === "dietary-supplement-facts-maker" ||
+    slug === "canada-fop-nutrition-symbol-generator" ||
+    slug === "pet-food-guaranteed-analysis-label";
+
   return (
-    <>
+    <div className="ls-gov-builder">
       {content}
       {exportNotice && (
         <div className="ls-notice ls-notice-ok" style={{ marginBottom: 18 }}>
@@ -1211,18 +1399,23 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        competitorAnchor={
+          isNutritionDedicated
+            ? "Beats ReciPal ($29 single recipe / $59/mo) & FoodLabelMaker ($49/mo)"
+            : "Beats $49/mo barcode & compliance label software — pay $19 once for 15 clean SKUs"
+        }
         previewSummary={{
           badge: `300 DPI COMPLIANCE SHEET · ${slug.slice(0, 24).toUpperCase()}`,
           headline: paywallLabel || "Compliance Label & Barcode Sheet Ready",
           lines: [
-            "✓ Exact ISO barcode / QR / regulatory pictogram layout",
-            "✓ 300 DPI Avery 5160 / L7160 sheet PDF + crisp Vector SVG",
+            "✓ Exact ISO barcode / QR / statutory regulatory layout",
+            "✓ 300 DPI Avery 5160 / 5163 / L7160 sheet PDF + Vector SVG",
             "✓ Commercial retail & Amazon FBA print license included",
           ],
           watermarkText: "WATERMARK REMOVED ON UNLOCK",
         }}
         onFallbackDraft={paywallFallback}
       />
-    </>
+    </div>
   );
 }

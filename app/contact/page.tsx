@@ -1,14 +1,27 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Contact LabelShelf Support",
+  title: { absolute: "Contact Support | LabelShelf" },
   description: "Contact LabelShelf (labelshelf.org) at support@labelshelf.org for print sheet calibration, custom ingredients, or billing help.",
   alternates: { canonical: "https://labelshelf.org/contact" },
+  openGraph: {
+    title: "Contact Support | LabelShelf",
+    description: "Contact LabelShelf at support@labelshelf.org for sheet calibration, ingredient questions, or billing help.",
+    url: "https://labelshelf.org/contact",
+    images: [{ url: "/og/contact.png", width: 1200, height: 630, alt: "Contact LabelShelf Support" }],
+  },
 };
 
 export default function ContactPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ContactPage",
+    name: "Contact LabelShelf Support",
+    url: "https://labelshelf.org/contact",
+  };
   return (
     <div className="ls-container" style={{ paddingBottom: 56 }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="ls-hero">
         <span className="ls-badge">Support</span>
         <h1 className="ls-h1">Contact LabelShelf</h1>

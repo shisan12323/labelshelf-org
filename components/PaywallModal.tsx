@@ -18,6 +18,7 @@ interface PaywallModalProps {
   onClose: () => void;
   title?: string;
   deliverableLabel?: string;
+  competitorAnchor?: string;
   previewImageSrc?: string | null;
   previewSummary?: PaywallPreviewSummary | null;
   onFallbackDraft?: () => void;
@@ -31,6 +32,7 @@ export function PaywallModal({
   onClose,
   title = "Unlock Clean 300 DPI Print Sheet & Vector SVG",
   deliverableLabel = "Clean 300 DPI Avery / A-One Sheet PDF + Vector SVG",
+  competitorAnchor = "Beats ReciPal ($29 single recipe / $59/mo) & FoodLabelMaker ($49/mo)",
   previewImageSrc,
   previewSummary,
   onFallbackDraft,
@@ -214,7 +216,7 @@ export function PaywallModal({
           {/* RIGHT COLUMN: Price Anchoring + Pre-Checkout Email + 3-Tier Buyout */}
           <div className="beh-pricing-col">
             <div className="beh-anchor-banner">
-              <span>Beats ReciPal ($29 single recipe / $59/mo) & FoodLabelMaker ($49/mo)</span>
+              <span>{competitorAnchor}</span>
             </div>
             <h2 className="ls-modal-title" style={{ marginTop: 8 }}>{title}</h2>
 
