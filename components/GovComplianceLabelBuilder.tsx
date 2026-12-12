@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, FileText, ShieldCheck } from "lucide-react";
+import { Download, FileText, ShieldCheck, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { PaywallModal } from "@/components/PaywallModal";
 import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import { renderCode128SvgGroup } from "@/lib/code128";
@@ -308,6 +308,10 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
   };
 
   const [auSheet, setAuSheet] = useState<SheetTemplateId>("avery-l7160");
+  const [govTab, setGovTab] = useState<"direct" | "ai">("direct");
+  const [govAiPrompt, setGovAiPrompt] = useState("");
+  const [govAiBusy, setGovAiBusy] = useState(false);
+  const [govAiMsg, setGovAiMsg] = useState<string | null>(null);
   const draftKey = `ls_gov_draft_${slug}`;
   const draftHydrated = useRef(false);
 
@@ -1387,8 +1391,296 @@ export function GovComplianceLabelBuilder({ slug }: { slug: string }) {
     slug === "canada-fop-nutrition-symbol-generator" ||
     slug === "pet-food-guaranteed-analysis-label";
 
+  const applyComplianceFields = (fields: Record<string, unknown>) => {
+    if (typeof fields.gProduct === "string") setGProduct(fields.gProduct);
+    if (typeof fields.gBatch === "string") setGBatch(fields.gBatch);
+    if (typeof fields.gMfg === "string") setGMfg(fields.gMfg);
+    if (typeof fields.gEurp === "string") setGEurp(fields.gEurp);
+    if (typeof fields.gLang === "string" && GPSR_WARNINGS[fields.gLang]) setGLang(fields.gLang);
+    if (typeof fields.oChem === "string") setOChem(fields.oChem);
+    if (typeof fields.oCas === "string") setOCas(fields.oCas);
+    if (fields.oSignal === "DANGER" || fields.oSignal === "WARNING") setOSignal(fields.oSignal);
+    if (typeof fields.oFlammable === "boolean") setOFlammable(fields.oFlammable);
+    if (typeof fields.oIrritant === "boolean") setOIrritant(fields.oIrritant);
+    if (typeof fields.oCorrosive === "boolean") setOCorrosive(fields.oCorrosive);
+    if (typeof fields.oHazard === "string") setOHazard(fields.oHazard);
+    if (typeof fields.tBrand === "string") setTBrand(fields.tBrand);
+    if (typeof fields.tIdu === "string") setTIdu(fields.tIdu);
+    if (fields.tStream === "emballage" || fields.tStream === "textile" || fields.tStream === "papier") setTStream(fields.tStream);
+    if (typeof fields.cModel === "string") setCModel(fields.cModel);
+    if (typeof fields.cMfg === "string") setCMfg(fields.cMfg);
+    if (typeof fields.cShowCe === "boolean") setCShowCe(fields.cShowCe);
+    if (typeof fields.cShowUkca === "boolean") setCShowUkca(fields.cShowUkca);
+    if (typeof fields.cShowWeee === "boolean") setCShowWeee(fields.cShowWeee);
+    if (typeof fields.conaiBrand === "string") setConaiBrand(fields.conaiBrand);
+    if (Array.isArray(fields.conaiSelected)) {
+      const clean = fields.conaiSelected.filter((x): x is string => typeof x === "string");
+      if (clean.length > 0) setConaiSelected(clean);
+    }
+    if (fields.dppCategory === "battery" || fields.dppCategory === "textile" || fields.dppCategory === "electronics" || fields.dppCategory === "packaging") setDppCategory(fields.dppCategory);
+    if (typeof fields.dppProduct === "string") setDppProduct(fields.dppProduct);
+    if (typeof fields.dppGtin === "string") setDppGtin(fields.dppGtin);
+    if (typeof fields.dppSerial === "string") setDppSerial(fields.dppSerial);
+    if (typeof fields.dppRecycled === "string") setDppRecycled(fields.dppRecycled);
+    if (typeof fields.fbaCode === "string") setFbaCode(fields.fbaCode);
+    if (typeof fields.fbaTitle === "string") setFbaTitle(fields.fbaTitle);
+    if (typeof fields.fbaCondition === "string") setFbaCondition(fields.fbaCondition);
+    if (typeof fields.fbaExpiry === "string") setFbaExpiry(fields.fbaExpiry);
+    if (typeof fields.auProduct === "string") setAuProduct(fields.auProduct);
+    if (typeof fields.auServings === "string") setAuServings(fields.auServings);
+    if (typeof fields.auServSize === "string") setAuServSize(fields.auServSize);
+    if (typeof fields.auEnergyKj === "string") setAuEnergyKj(fields.auEnergyKj);
+    if (typeof fields.auProtein === "string") setAuProtein(fields.auProtein);
+    if (typeof fields.auFat === "string") setAuFat(fields.auFat);
+    if (typeof fields.auSatFat === "string") setAuSatFat(fields.auSatFat);
+    if (typeof fields.auCarb === "string") setAuCarb(fields.auCarb);
+    if (typeof fields.auSugars === "string") setAuSugars(fields.auSugars);
+    if (typeof fields.auSodiumMg === "string") setAuSodiumMg(fields.auSodiumMg);
+    if (typeof fields.auOriginPct === "string") setAuOriginPct(fields.auOriginPct);
+    if (typeof fields.auIngredients === "string") setAuIngredients(fields.auIngredients);
+    if (typeof fields.petProduct === "string") setPetProduct(fields.petProduct);
+    if (fields.petSpecies === "Dog" || fields.petSpecies === "Cat") setPetSpecies(fields.petSpecies);
+    if (typeof fields.petProtein === "string") setPetProtein(fields.petProtein);
+    if (typeof fields.petFat === "string") setPetFat(fields.petFat);
+    if (typeof fields.petFiber === "string") setPetFiber(fields.petFiber);
+    if (typeof fields.petMoisture === "string") setPetMoisture(fields.petMoisture);
+    if (typeof fields.petKcalKg === "string") setPetKcalKg(fields.petKcalKg);
+    if (typeof fields.petKcalUnit === "string") setPetKcalUnit(fields.petKcalUnit);
+    if (typeof fields.petIngredients === "string") setPetIngredients(fields.petIngredients);
+    if (typeof fields.supProduct === "string") setSupProduct(fields.supProduct);
+    if (typeof fields.supServSize === "string") setSupServSize(fields.supServSize);
+    if (typeof fields.supServCount === "string") setSupServCount(fields.supServCount);
+    if (typeof fields.supRow1Name === "string") setSupRow1Name(fields.supRow1Name);
+    if (typeof fields.supRow1Amt === "string") setSupRow1Amt(fields.supRow1Amt);
+    if (typeof fields.supRow1Dv === "string") setSupRow1Dv(fields.supRow1Dv);
+    if (typeof fields.supRow2Name === "string") setSupRow2Name(fields.supRow2Name);
+    if (typeof fields.supRow2Amt === "string") setSupRow2Amt(fields.supRow2Amt);
+    if (typeof fields.supRow2Dv === "string") setSupRow2Dv(fields.supRow2Dv);
+    if (typeof fields.supRow3Name === "string") setSupRow3Name(fields.supRow3Name);
+    if (typeof fields.supRow3Amt === "string") setSupRow3Amt(fields.supRow3Amt);
+    if (typeof fields.supRow3Dv === "string") setSupRow3Dv(fields.supRow3Dv);
+    if (typeof fields.supOther === "string") setSupOther(fields.supOther);
+    if (typeof fields.caProduct === "string") setCaProduct(fields.caProduct);
+    if (typeof fields.caSatFat === "boolean") setCaSatFat(fields.caSatFat);
+    if (typeof fields.caSugars === "boolean") setCaSugars(fields.caSugars);
+    if (typeof fields.caSodium === "boolean") setCaSodium(fields.caSodium);
+  };
+
+  const runGovAiFill = async (overrideImageDataUrl?: string) => {
+    if (!govAiPrompt.trim() && !overrideImageDataUrl) {
+      setGovAiMsg("Paste a product listing, SDS safety sheet, or upload a supplier spec photo first.");
+      return;
+    }
+    setGovAiBusy(true);
+    setGovAiMsg(null);
+    try {
+      const res = await fetch("/api/ai/compliance-fill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug,
+          prompt: govAiPrompt.trim() || undefined,
+          imageDataUrl: overrideImageDataUrl || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        fields?: Record<string, unknown>;
+        source?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.fields) {
+        setGovAiMsg(data.error || "Unable to extract compliance fields.");
+        return;
+      }
+      applyComplianceFields(data.fields);
+      setGovAiMsg(
+        `✓ AI auto-filled your live compliance label below (${data.source === "ai" ? "Live Gemini AI" : "Smart Parser"}). Review & export 300 DPI PDF/SVG.`
+      );
+    } catch {
+      setGovAiMsg("Network error during AI compliance fill.");
+    } finally {
+      setGovAiBusy(false);
+    }
+  };
+
+  const handleGovAiPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = String(reader.result || "");
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        let compact = rawUrl;
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          compact = c.toDataURL("image/jpeg", 0.84);
+        }
+        void runGovAiFill(compact);
+      };
+      img.onerror = () => void runGovAiFill(rawUrl);
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div className="ls-gov-builder">
+      {/* Unified 2-Tab Dual-Engine Bar across all 11 Compliance Label Builders */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          marginBottom: 12,
+          padding: "8px 10px",
+          borderRadius: 12,
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+        }}
+      >
+        <div role="tablist" aria-label="Compliance Builder Mode" style={{ display: "inline-flex", gap: 4, background: "#e2e8f0", padding: 3, borderRadius: 9 }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={govTab === "direct"}
+            onClick={() => setGovTab("direct")}
+            style={{
+              padding: "7px 12px",
+              borderRadius: 7,
+              border: "none",
+              background: govTab === "direct" ? "#ffffff" : "transparent",
+              color: govTab === "direct" ? "#0f172a" : "#475569",
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span>Direct Label Editor</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={govTab === "ai"}
+            onClick={() => setGovTab("ai")}
+            style={{
+              padding: "7px 12px",
+              borderRadius: 7,
+              border: "none",
+              background: govTab === "ai" ? "#ffffff" : "transparent",
+              color: govTab === "ai" ? "#b45309" : "#475569",
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>AI Smart Compliance Fill</span>
+          </button>
+        </div>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>
+          Draft auto-saved locally · 300 DPI Vector Ready
+        </span>
+      </div>
+
+      {govTab === "ai" && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: "14px 16px",
+            borderRadius: 14,
+            background: "#fffbeb",
+            border: "1px solid #fcd34d",
+            display: "grid",
+            gap: 10,
+          }}
+        >
+          <label htmlFor="ls-gov-ai-input" style={{ fontSize: 13, fontWeight: 800, color: "#92400e" }}>
+            Paste Product Listing, SDS Safety Sheet, or Supplier Specs — AI Auto-Fills Every Field Below
+          </label>
+          <textarea
+            id="ls-gov-ai-input"
+            rows={3}
+            value={govAiPrompt}
+            onChange={(e) => setGovAiPrompt(e.target.value)}
+            placeholder="e.g. Paste Amazon product details, SDS hazard lines, supplement COA, or EU manufacturer + Responsible Person address..."
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: 10,
+              border: "1px solid #f59e0b",
+              background: "#fff",
+              color: "#0f172a",
+              fontSize: 13.5,
+              fontFamily: "inherit",
+            }}
+          />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button
+              type="button"
+              disabled={govAiBusy}
+              onClick={() => void runGovAiFill()}
+              style={{
+                padding: "9px 16px",
+                borderRadius: 9,
+                border: "none",
+                background: "#b45309",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 13.5,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{govAiBusy ? "Extracting..." : "AI Auto-Fill Live Label"}</span>
+            </button>
+            <label
+              style={{
+                padding: "9px 14px",
+                borderRadius: 9,
+                border: "1px solid #d97706",
+                background: "#fff",
+                color: "#92400e",
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: govAiBusy ? "not-allowed" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <Upload size={14} aria-hidden="true" />
+              <span>Scan Spec Sheet Photo (AI Vision)</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={govAiBusy} onChange={handleGovAiPhoto} style={{ display: "none" }} />
+            </label>
+          </div>
+          {govAiMsg && (
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#065f46" }}>{govAiMsg}</div>
+          )}
+        </div>
+      )}
+
       {content}
       {exportNotice && (
         <div className="ls-notice ls-notice-ok" style={{ marginBottom: 18 }}>

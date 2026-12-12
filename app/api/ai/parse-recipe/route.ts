@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NUTRITION_DATABASE, type NutritionIngredient } from "@/lib/nutrition-db";
 import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
 
@@ -207,16 +208,30 @@ export async function POST(request: Request) {
 
     const body = (await request.json().catch(() => ({}))) as {
       recipeText?: string;
+      imageDataUrl?: string;
       region?: string;
       servings?: number;
     };
     const recipeText = (body.recipeText || "").trim().slice(0, 3000);
-    if (!recipeText) {
-      return NextResponse.json({ error: "Please paste a recipe with ingredient amounts." }, { status: 400 });
+    const validImageDataUrl =
+      typeof body.imageDataUrl === "string" &&
+      body.imageDataUrl.length <= 2_400_000 &&
+      /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(body.imageDataUrl)
+        ? body.imageDataUrl
+        : undefined;
+    if (!recipeText && !validImageDataUrl) {
+      return NextResponse.json({ error: "Please paste a recipe or upload a recipe/spec photo." }, { status: 400 });
     }
 
-    const fallback = deterministicParseRecipe(recipeText, body.servings);
-    const grsKey = (process.env.GRSAI_API_KEY || "").trim();
+    const fallback = deterministicParseRecipe(recipeText || "400g bread flour, 80g unsalted butter, 240ml whole milk, 8g sea salt", body.servings);
+    let cfEnv: Record<string, string | undefined> = {};
+    try {
+      const ctx = await getCloudflareContext({ async: true });
+      cfEnv = (ctx?.env || {}) as Record<string, string | undefined>;
+    } catch {
+      cfEnv = {};
+    }
+    const grsKey = (cfEnv.GRSAI_API_KEY || process.env.GRSAI_API_KEY || "").trim();
 
     let finalItems = fallback.items;
     let finalServings = fallback.servings;
@@ -225,8 +240,8 @@ export async function POST(request: Request) {
 
     if (grsKey) {
       const catalogList = NUTRITION_DATABASE.map((i) => `${i.id}: ${i.name}`).join("\n");
-      const base = (process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
-      const systemPrompt = `You are a food science & nutrition labeling parser. Convert the user's natural-language recipe into exact gram weights matched ONLY to ingredientIds from this catalog:
+      const base = (cfEnv.GRSAI_BASE_URL || process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
+      const systemPrompt = `You are a food science & nutrition labeling parser with OCR vision. Convert the user's recipe text or uploaded recipe/spec photo into exact gram weights matched ONLY to ingredientIds from this catalog:
 ${catalogList}
 
 Return ONLY valid JSON (no markdown fences):
@@ -235,6 +250,19 @@ Return ONLY valid JSON (no markdown fences):
   "servings": number,
   "items": [{ "ingredientId": string, "grams": number, "conversionNote": string }]
 }`;
+
+      const userContent: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> =
+        validImageDataUrl
+          ? [
+              {
+                type: "text",
+                text: recipeText
+                  ? `Extract ingredients & gram weights from this recipe image and notes: ${recipeText}`
+                  : "Transcribe all ingredients and quantities from this recipe or supplier spec photo and convert to grams.",
+              },
+              { type: "image_url", image_url: { url: validImageDataUrl } },
+            ]
+          : recipeText;
 
       for (const model of ["gemini-2.5-flash", "gemini-3.5-flash", "gpt-5.6-sol"]) {
         try {
@@ -245,12 +273,12 @@ Return ONLY valid JSON (no markdown fences):
               model,
               messages: [
                 { role: "system", content: systemPrompt },
-                { role: "user", content: recipeText },
+                { role: "user", content: userContent },
               ],
-              max_tokens: 900,
+              max_tokens: 950,
               temperature: 0.1,
             }),
-            signal: AbortSignal.timeout(15_000),
+            signal: AbortSignal.timeout(18_000),
           });
           if (!res.ok) continue;
           const data = (await res.json().catch(() => ({}))) as { choices?: Array<{ message?: { content?: string } }> };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Lock, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Lock, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { PaywallModal } from "@/components/PaywallModal";
 import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import {
@@ -726,6 +726,7 @@ export function LabelStudio({
     countryOfOrigin,
   ]);
   const [studioTab, setStudioTab] = useState<"ai" | "classic">("classic");
+  const [fdaLayout, setFdaLayout] = useState<"vertical" | "tabular" | "linear">("vertical");
   const [editedOnce, setEditedOnce] = useState(false);
   const [aiRecipeText, setAiRecipeText] = useState("");
   const [aiParsing, setAiParsing] = useState(false);
@@ -749,10 +750,10 @@ export function LabelStudio({
     },
   ];
 
-  const handleAiParseRecipe = async (overrideText?: string) => {
+  const handleAiParseRecipe = async (overrideText?: string, overrideImageDataUrl?: string) => {
     const raw = (overrideText ?? aiRecipeText).trim();
-    if (!raw) {
-      setStatusMsg({ type: "err", text: "Paste a natural-language recipe with quantities first." });
+    if (!raw && !overrideImageDataUrl) {
+      setStatusMsg({ type: "err", text: "Paste a natural-language recipe or upload a recipe/spec photo first." });
       return;
     }
     setAiParsing(true);
@@ -761,7 +762,12 @@ export function LabelStudio({
       const res = await fetch("/api/ai/parse-recipe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipeText: raw, region: jurisdiction.toUpperCase(), servings: servingsPerContainer }),
+        body: JSON.stringify({
+          recipeText: raw || undefined,
+          imageDataUrl: overrideImageDataUrl || undefined,
+          region: jurisdiction.toUpperCase(),
+          servings: servingsPerContainer,
+        }),
       });
       const data = (await res.json()) as {
         productName?: string;
@@ -798,6 +804,36 @@ export function LabelStudio({
     } finally {
       setAiParsing(false);
     }
+  };
+
+  const handleAiRecipePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = String(reader.result || "");
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        let compact = rawUrl;
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          compact = c.toDataURL("image/jpeg", 0.84);
+        }
+        void handleAiParseRecipe(aiRecipeText, compact);
+      };
+      img.onerror = () => void handleAiParseRecipe(aiRecipeText, rawUrl);
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
   const searchResults: NutritionIngredient[] = useMemo(
@@ -1109,17 +1145,31 @@ export function LabelStudio({
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
                 <button
                   type="button"
                   className="ls-btn ls-btn-primary"
-                  style={{ width: "100%" }}
+                  style={{ flex: "1 1 190px" }}
                   disabled={aiParsing}
                   onClick={() => void handleAiParseRecipe()}
                 >
                   <Sparkles size={15} aria-hidden="true" />
                   <span>{aiParsing ? "Converting..." : "Build Nutrition Label"}</span>
                 </button>
+                <label
+                  className="ls-btn ls-btn-secondary"
+                  style={{ cursor: aiParsing ? "not-allowed" : "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <Upload size={15} aria-hidden="true" />
+                  <span>Scan Recipe Photo (AI Vision)</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={aiParsing}
+                    onChange={handleAiRecipePhotoUpload}
+                    style={{ display: "none" }}
+                  />
+                </label>
               </div>
             </div>
 
@@ -1662,6 +1712,32 @@ export function LabelStudio({
 
         {/* Right Live Print Proof & Sheet Imposition */}
         <div className="ls-output-pane">
+          {category === "food" && jurisdiction === "fda" && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#57534e" }}>FDA 21 CFR 101 Format:</span>
+              <div style={{ display: "inline-flex", gap: 4, background: "#f5f5f4", padding: 3, borderRadius: 8, border: "1px solid #e7e5e4" }}>
+                {(["vertical", "tabular", "linear"] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setFdaLayout(fmt)}
+                    style={{
+                      padding: "4px 9px",
+                      borderRadius: 6,
+                      border: "none",
+                      background: fdaLayout === fmt ? "#1c1917" : "transparent",
+                      color: fdaLayout === fmt ? "#fff" : "#57534e",
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {fmt === "vertical" ? "Vertical" : fmt === "tabular" ? "Tabular (Wide)" : "Linear (Small)"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="ls-canvas-stage">
             <svg
               ref={svgRef}
@@ -1674,8 +1750,94 @@ export function LabelStudio({
             >
               <rect x="0" y="0" width="420" height="540" fill="#ffffff" />
 
-              {/* FOOD: FDA 2020 */}
-              {category === "food" && jurisdiction === "fda" && (
+              {/* FOOD: FDA 2020 (Standard Vertical / Tabular Wide / Linear Compact) */}
+              {category === "food" && jurisdiction === "fda" && fdaLayout === "tabular" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="64" width="392" height="290" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <line x1="138" y1="64" x2="138" y2="354" stroke="#111111" strokeWidth="1.5" />
+                  <text x="22" y="92" fontSize="19" fontWeight="900">Nutrition</text>
+                  <text x="22" y="114" fontSize="19" fontWeight="900">Facts</text>
+                  <line x1="22" y1="122" x2="130" y2="122" stroke="#111111" strokeWidth="1" />
+                  <text x="22" y="138" fontSize="10.5">{nutrition.servingsPerContainer} serv. per container</text>
+                  <text x="22" y="156" fontSize="11.5" fontWeight="800">Serving size</text>
+                  <text x="22" y="172" fontSize="11.5" fontWeight="700">{servingSizeLabel.slice(0, 18)}</text>
+                  <rect x="22" y="182" width="108" height="6" fill="#111111" />
+                  <text x="22" y="206" fontSize="14" fontWeight="900">Calories</text>
+                  <text x="22" y="238" fontSize="30" fontWeight="900">{nutrition.perServing.kcal}</text>
+                  <text x="22" y="255" fontSize="9.5" fill="#444444">per serving</text>
+                  <text x="148" y="84" fontSize="9.8" fontWeight="800">Amount/serving</text>
+                  <text x="266" y="84" fontSize="9.8" fontWeight="800" textAnchor="end">% DV*</text>
+                  <text x="278" y="84" fontSize="9.8" fontWeight="800">Amount/serving</text>
+                  <text x="396" y="84" fontSize="9.8" fontWeight="800" textAnchor="end">% DV*</text>
+                  <rect x="146" y="90" width="252" height="5" fill="#111111" />
+                  <line x1="272" y1="70" x2="272" y2="272" stroke="#111111" strokeWidth="1" />
+                  {[
+                    ["Total Fat", `${nutrition.perServing.fatG}g`, `${nutrition.dvPercent.fat}%`, "Total Carb.", `${nutrition.perServing.carbsG}g`, `${nutrition.dvPercent.carbs}%`],
+                    ["  Sat. Fat", `${nutrition.perServing.satFatG}g`, `${nutrition.dvPercent.satFat}%`, "  Fiber", `${nutrition.perServing.fiberG}g`, `${nutrition.dvPercent.fiber}%`],
+                    ["  Trans Fat", `${nutrition.perServing.transFatG}g`, "", "  Sugars", `${nutrition.perServing.sugarsG}g`, ""],
+                    ["Cholest.", `${nutrition.perServing.cholesterolMg}mg`, `${nutrition.dvPercent.cholesterol}%`, "  Incl. Added", `${nutrition.perServing.addedSugarsG}g`, `${nutrition.dvPercent.addedSugars}%`],
+                    ["Sodium", `${nutrition.perServing.sodiumMg}mg`, `${nutrition.dvPercent.sodium}%`, "Protein", `${nutrition.perServing.proteinG}g`, `${nutrition.dvPercent.protein}%`],
+                  ].map(([l1, v1, d1, l2, v2, d2], i) => {
+                    const y = 114 + i * 32;
+                    return (
+                      <g key={l1}>
+                        <line x1="146" y1={y + 10} x2="398" y2={y + 10} stroke="#111111" strokeWidth="0.7" />
+                        <text x="148" y={y} fontSize="10" fontWeight={l1.startsWith(" ") ? "400" : "800"}>{l1} <tspan fontWeight="400">{v1}</tspan></text>
+                        <text x="266" y={y} fontSize="10" fontWeight="800" textAnchor="end">{d1}</text>
+                        <text x="278" y={y} fontSize="10" fontWeight={l2.startsWith(" ") ? "400" : "800"}>{l2} <tspan fontWeight="400">{v2}</tspan></text>
+                        <text x="396" y={y} fontSize="10" fontWeight="800" textAnchor="end">{d2}</text>
+                      </g>
+                    );
+                  })}
+                  <text x="148" y="292" fontSize="9.2">Vit. D {nutrition.dvPercent.vitaminD}% · Calc. {nutrition.dvPercent.calcium}% · Iron {nutrition.dvPercent.iron}% · Potas. {nutrition.dvPercent.potassium}%</text>
+                  <line x1="146" y1="300" x2="398" y2="300" stroke="#111111" strokeWidth="1" />
+                  {wrapLines(
+                    nutrition.detectedAllergens.usBig9.length > 0
+                      ? `CONTAINS: ${nutrition.detectedAllergens.usBig9.join(", ").toUpperCase()}`
+                      : "NO US BIG-9 ALLERGENS",
+                    40
+                  )
+                    .slice(0, 2)
+                    .map((line, i) => (
+                      <text key={i} x="148" y={314 + i * 11} fontSize="8.8" fontWeight="700">
+                        {line}
+                      </text>
+                    ))}
+                  <text x="148" y="344" fontSize="8.8" fill="#444444">{productName.slice(0, 34)} · {netWeightText.slice(0, 18)}</text>
+                </g>
+              )}
+
+              {category === "food" && jurisdiction === "fda" && fdaLayout === "linear" && (
+                <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
+                  <rect x="14" y="130" width="392" height="248" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+                  <text x="24" y="158" fontSize="17" fontWeight="900">Nutrition Facts</text>
+                  <text x="164" y="158" fontSize="11.5" fontWeight="700">Servings: {nutrition.servingsPerContainer}, Serv. size: {servingSizeLabel.slice(0, 18)},</text>
+                  {wrapLines(
+                    `Amount per serving: Calories ${nutrition.perServing.kcal}, Total Fat ${nutrition.perServing.fatG}g (${nutrition.dvPercent.fat}% DV), Sat. Fat ${nutrition.perServing.satFatG}g (${nutrition.dvPercent.satFat}% DV), Trans Fat ${nutrition.perServing.transFatG}g, Cholest. ${nutrition.perServing.cholesterolMg}mg (${nutrition.dvPercent.cholesterol}% DV), Sodium ${nutrition.perServing.sodiumMg}mg (${nutrition.dvPercent.sodium}% DV), Total Carb. ${nutrition.perServing.carbsG}g (${nutrition.dvPercent.carbs}% DV), Fiber ${nutrition.perServing.fiberG}g (${nutrition.dvPercent.fiber}% DV), Total Sugars ${nutrition.perServing.sugarsG}g (Incl. ${nutrition.perServing.addedSugarsG}g Added Sugars, ${nutrition.dvPercent.addedSugars}% DV), Protein ${nutrition.perServing.proteinG}g, Vit. D (${nutrition.dvPercent.vitaminD}% DV), Calcium (${nutrition.dvPercent.calcium}% DV), Iron (${nutrition.dvPercent.iron}% DV), Potas. (${nutrition.dvPercent.potassium}% DV).`,
+                    56
+                  ).slice(0, 7).map((line, i) => (
+                    <text key={i} x="24" y={180 + i * 16} fontSize="11">{line}</text>
+                  ))}
+                  <line x1="22" y1="298" x2="398" y2="298" stroke="#111111" strokeWidth="1" />
+                  {wrapLines(`INGREDIENTS: ${ingredientStatementEn}`, 58).slice(0, 2).map((line, i) => (
+                    <text key={i} x="24" y={316 + i * 14} fontSize="10">{line}</text>
+                  ))}
+                  {wrapLines(
+                    nutrition.detectedAllergens.usBig9.length > 0
+                      ? `CONTAINS: ${nutrition.detectedAllergens.usBig9.join(", ").toUpperCase()}.`
+                      : "CONTAINS: No US Big-9 major allergens.",
+                    54
+                  )
+                    .slice(0, 2)
+                    .map((line, i) => (
+                      <text key={i} x="24" y={350 + i * 13} fontSize="10" fontWeight="800">
+                        {line}
+                      </text>
+                    ))}
+                </g>
+              )}
+
+              {category === "food" && jurisdiction === "fda" && fdaLayout === "vertical" && (
                 <g fontFamily="Helvetica, Arial, sans-serif" fill="#111111">
                   <rect x="14" y="12" width="392" height="516" fill="#ffffff" stroke="#111111" strokeWidth="2" />
                   <text x="24" y="42" fontSize="29" fontWeight="900">Nutrition Facts</text>
